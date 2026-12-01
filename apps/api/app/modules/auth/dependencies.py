@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.errors import AppError
 from app.core.security import AccessClaims, decode_access_token
-from app.modules.auth.service import ClientInfo
+from app.modules.auth.service import ClientInfo, require_live_session
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -16,13 +16,17 @@ _bearer = HTTPBearer(auto_error=False)
 async def current_claims(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> AccessClaims:
-    """The signed-in user. `lab_id` comes ONLY from here (CLAUDE.md "Tenancy")."""
+    """The signed-in user. `lab_id` comes ONLY from here (CLAUDE.md "Tenancy").
+
+    A valid signature isn't enough: the session must still be live, the person active
+    and the lab active (decision 025). Staff who leave are out on their next click."""
     if credentials is None:
         raise AppError(401, "not_signed_in", "Sign in to continue.")
     claims = decode_access_token(credentials.credentials)
     if claims is None:
         # The web app refreshes once on this code, then retries (FRONTEND.md §5).
         raise AppError(401, "token_expired", "Your sign-in has expired. Sign in again.")
+    await require_live_session(claims)
     return claims
 
 

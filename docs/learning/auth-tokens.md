@@ -31,5 +31,12 @@ Kept only in memory, never in `localStorage`: a malicious script can't read it a
 | `POST /v1/auth/sign-out` | cookie + CSRF header | Revokes the session, clears the cookie |
 | `GET /v1/auth/me` | `Authorization: Bearer <access>` | The signed-in user |
 
+## A valid token isn't enough (decision 025)
+A JWT is checked by its **signature**: the server doesn't look anything up, which is why it's fast. The catch is that the server can't "take back" a JWT. Once issued, it works until it expires, even if the person was fired a minute later.
+
+So every signed-in lab request also checks three rows: is this **session** still live (and does it belong to the person in the token), is the **person** still active, and is the **lab** still active? Any "no" means `401 session_ended`. Each check is a primary-key lookup (about 0.1 ms).
+
+This lives in one place, the `CurrentUser` dependency (`apps/api/app/modules/auth/dependencies.py` → `require_live_session` in the auth service). No route can forget it. Without it, deactivating a staff member, "sign out everywhere" and suspending a lab would all wait up to 15 minutes to take effect. Tests: `test_an_unexpired_token_stops_working_at_once` in `test_auth_api.py`.
+
 ## Where it's used in Aliquot
 `app/core/security.py` · `app/modules/auth/` · decision 013 · tests in `app/modules/auth/tests/` and `app/core/tests/test_security.py`

@@ -551,6 +551,21 @@ async def sign_out(lab_slug: str, refresh_token: str | None, client: ClientInfo)
         return  # unknown lab: nothing to sign out of
 
 
+async def require_live_session(claims: AccessClaims) -> None:
+    """Every signed-in request passes through here (decision 025). A token is honoured
+    only while its session is live, its person is active and its lab is active, so
+    signing someone out, deactivating them or suspending the lab takes effect on the
+    very next request, not when the 15-minute token runs out."""
+    async with lab_transaction(claims.lab_id) as session:
+        live = (
+            await repository.is_session_live(session, claims.session_id, claims.user_id)
+            and await staff.is_active(session, claims.user_id)
+            and await tenants.is_lab_active(session, claims.lab_id)
+        )
+    if not live:
+        raise session_ended()
+
+
 async def get_me(claims: AccessClaims) -> StaffAccount:
     async with lab_transaction(claims.lab_id) as session:
         account = await staff.get_account(session, claims.user_id)

@@ -61,3 +61,12 @@
 
 ## 10. Account flows (all staff)
 Sign in · forgot password (email link, 1 h) · set password from invite · change password · sign out. Session expires after 8 h of inactivity; unsaved entries are kept through re-sign-in.
+
+## 11. Staff member leaves (Manager; decision 025)
+1. Staff → person → **Deactivate**, with a reason (e.g. "Left the lab"). A confirm dialog says what happens next.
+2. In the same step: their status becomes `deactivated`, every session on every device ends, unused recovery codes and any open invite or reset links stop working, and the audit log records who did it and why.
+3. Their very next click in any open tab fails and lands on sign-in. Signing in again is refused with the usual "email and password don't match" message.
+4. Nothing is deleted: results they entered or verified keep their name, and the audit log keeps their history.
+5. A Manager can't deactivate themselves or the lab's last active Manager.
+6. **Reactivate** (e.g. they come back): a new set-password link and a fresh 2FA setup. Old passwords, 2FA and recovery codes don't come back.
+7. Changing someone's roles or sections also signs them out everywhere, so the new permissions apply at once.

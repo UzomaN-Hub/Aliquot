@@ -226,3 +226,10 @@ async def set_lab_status(session: AsyncSession, lab_id: UUID, status: LabStatus)
     lab.suspended_at = datetime.now(UTC) if status is LabStatus.SUSPENDED else None
     await session.flush()
     return await get_lab_for_console(session, lab_id)
+
+
+async def is_lab_active(session: AsyncSession, lab_id: UUID) -> bool:
+    """Inside a lab transaction: is the signed-in lab still active? Suspending a lab
+    then stops its staff on their very next request (FLOWS.md §1)."""
+    lab = await repository.get_lab(session, lab_id)
+    return lab is not None and lab.status is LabStatus.ACTIVE

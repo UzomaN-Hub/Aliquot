@@ -221,3 +221,44 @@ def test_me_rejects_missing_or_bad_tokens(
     response = client.get("/v1/auth/me", headers=headers)
     assert response.status_code == 401
     assert response.json()["code"] == code
+
+
+# ── Every request checks the session is still live (decision 025) ──────────
+@pytest.mark.parametrize(
+    "ended_by",
+    [
+        "UPDATE sessions SET revoked_at = now()",  # signed out, or "sign out everywhere"
+        "UPDATE users SET status = 'deactivated'",  # the person left the lab
+        "UPDATE labs SET status = 'suspended'",  # the platform suspended the lab
+    ],
+)
+def test_an_unexpired_token_stops_working_at_once(
+    client: TestClient, db: Connection, lab: UUID, ended_by: str
+) -> None:
+    token = _sign_in(client).json()["access_token"]
+    me = {"Authorization": f"Bearer {token}"}
+    assert client.get("/v1/auth/me", headers=me).status_code == 200
+
+    db.execute(text(ended_by))
+
+    # The token's signature and 15 minutes are still good; it's refused anyway.
+    response = client.get("/v1/auth/me", headers=me)
+    assert response.status_code == 401
+    assert response.json()["code"] == "session_ended"
+
+
+def test_a_token_is_tied_to_the_person_its_session_belongs_to(
+    client: TestClient, db: Connection, lab: UUID
+) -> None:
+    from app.core.security import AccessClaims, create_access_token
+
+    real = decode_access_token(_sign_in(client).json()["access_token"])
+    assert real is not None
+    other = make_user(db, lab, "grace@demo-lab.example")
+    # A token naming someone else but pointing at this session (as if forged with a
+    # leaked secret) is refused: the session must belong to the token's person.
+    forged = create_access_token(
+        AccessClaims(user_id=other, lab_id=lab, session_id=real.session_id, roles=(), sections=())
+    )
+    response = client.get("/v1/auth/me", headers={"Authorization": f"Bearer {forged}"})
+    assert response.json()["code"] == "session_ended"
