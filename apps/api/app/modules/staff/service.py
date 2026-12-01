@@ -13,7 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import Section
 from app.core.ids import uuid7
 from app.modules.staff import repository
-from app.modules.staff.models import Role, UserStatus
+from app.modules.staff.models import Role as Role  # re-exported for other modules
+from app.modules.staff.models import UserStatus
 
 
 @dataclass(frozen=True)

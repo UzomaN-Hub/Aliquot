@@ -59,7 +59,152 @@ addopts = "--import-mode=importlib -ra"
 [dependency-groups]
 dev = [
     "httpx2>=2.16.2",
+    "import-linter>=2.17",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.5",
 ]
+
+
+
+# Module boundaries (ARCHITECTURE.md §2, decision 027), checked by `uv run lint-imports`.
+# A module may use another module's service, never its repository or models.
+# Indirect imports are fine: auth -> audit.service -> audit.models is the point.
+# A new module, repository or models file is added to these lists in the same PR.
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "audit uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.audit"]
+forbidden_modules = [
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "auth uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.auth"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "health uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.health"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "idempotency uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.idempotency"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "platform uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.platform"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "staff uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.staff"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "tenants uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.tenants"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "core never depends on a module"
+type = "forbidden"
+source_modules = ["app.core"]
+forbidden_modules = ["app.modules"]
+allow_indirect_imports = true

@@ -15,7 +15,7 @@ from app.core.errors import AppError
 from app.core.ids import uuid7
 from app.modules.tenants import repository
 from app.modules.tenants.models import Lab
-from app.modules.tenants.repository import PublicLab
+from app.modules.tenants.repository import PublicLab as PublicLab  # re-exported
 
 _SLUG = re.compile(r"^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$")
 

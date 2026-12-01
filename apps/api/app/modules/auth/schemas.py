@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.core.enums import Section
-from app.modules.staff.models import Role
+from app.modules.staff.service import Role
 
 LabSlug = Field(min_length=1, max_length=40, description="The lab's address, e.g. 'demo'.")
 

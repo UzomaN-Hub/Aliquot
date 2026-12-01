@@ -30,7 +30,7 @@ One FastAPI codebase, one deploy, one database, split into modules with hard bou
 
 **Each module owns:** its router, service (business rules), repository (queries), schemas, tables, and tests.
 
-**Boundary rules (enforced by an import-linter check in CI):**
+**Boundary rules (enforced by import-linter in CI, rules in `apps/api/pyproject.toml`; decision 027):**
 1. A module never imports another module's repository or tables. It calls the other module's service interface.
 2. Side effects across modules go through domain events written to the `outbox` table (e.g. `ResultReleased` → `delivery` sends WhatsApp, `audit` records it).
 3. No shared "utils" holding business logic.

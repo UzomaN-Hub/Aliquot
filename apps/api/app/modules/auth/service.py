@@ -41,13 +41,13 @@ from app.core.security import (
     verify_password,
 )
 from app.modules.audit import service as audit
-from app.modules.audit.models import ActorType
+from app.modules.audit.service import ActorType
 from app.modules.auth import repository
 from app.modules.auth.models import AuthSession, AuthToken, RecoveryCode, TokenPurpose
 from app.modules.staff import service as staff
 from app.modules.staff.service import StaffAccount, TwoStepState
 from app.modules.tenants import service as tenants
-from app.modules.tenants.repository import PublicLab
+from app.modules.tenants.service import PublicLab
 
 
 @dataclass(frozen=True)
