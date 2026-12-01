@@ -14,6 +14,7 @@ from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import uuid7
+from app.modules.audit import repository
 from app.modules.audit.models import ActorType, AuditEntry
 
 
@@ -48,3 +49,16 @@ async def record(
             ip=ip,
         )
     )
+
+
+async def count_since(
+    session: AsyncSession,
+    *,
+    action: str,
+    ip: str | None,
+    since: datetime,
+    email: str | None = None,
+) -> int:
+    """How many `action` entries from this IP (and email) since `since`, in this lab.
+    Used by sign-in rate limits when Redis is unavailable (decision 026)."""
+    return await repository.count_since(session, action=action, ip=ip, since=since, email=email)

@@ -91,6 +91,17 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      # Redis for the sign-in rate-limit tests (decision 026), same version as
+      # docker-compose. The tests also run the "Redis is down" path on purpose.
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       # The app refuses to start without these (app/core/config.py).
       # Dummy values that only work against the throwaway CI database.
@@ -106,6 +117,8 @@ jobs:
       JWT_SECRET: ci-only-secret-that-is-at-least-32-characters
       # pytest builds its own database (aliquot_test) through this admin connection.
       TEST_DB_ADMIN_URL: postgresql+psycopg://aliquot:aliquot_dev@127.0.0.1:5432/postgres
+      # Database 15 is used only by tests and emptied before each one.
+      TEST_REDIS_URL: redis://127.0.0.1:6379/15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

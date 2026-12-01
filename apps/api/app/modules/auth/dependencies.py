@@ -1,11 +1,13 @@
 """Request dependencies other modules use: who is calling, and CSRF protection."""
 
+import hmac
 from ipaddress import ip_address
 from typing import Annotated
 
 from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import AccessClaims, decode_access_token
 from app.modules.auth.service import ClientInfo, require_live_session
@@ -51,11 +53,25 @@ def _valid_ip(value: str | None) -> str | None:
         return None
 
 
+# Set by our web proxy (apps/web/src/lib/api/forward-headers.ts, decision 026).
+CLIENT_IP_HEADER = "x-aliquot-client-ip"
+PROXY_SECRET_HEADER = "x-aliquot-proxy-secret"  # noqa: S105  # a header name, not a secret
+
+
+def client_ip(request: Request) -> str | None:
+    """The visitor's IP. Behind Vercel and Render the direct connection is a proxy,
+    shared by everyone, so the web proxy forwards the real IP with a shared secret.
+    We believe it only when the secret matches: anyone can call the API directly and
+    send any header they like. Without a match (or locally), the direct connection."""
+    secret = get_settings().proxy_secret
+    sent = request.headers.get(PROXY_SECRET_HEADER)
+    if secret is not None and sent and hmac.compare_digest(sent, secret.get_secret_value()):
+        forwarded = _valid_ip(request.headers.get(CLIENT_IP_HEADER))
+        if forwarded:
+            return forwarded
+    return _valid_ip(request.client.host if request.client else None)
+
+
 def client_info(request: Request) -> ClientInfo:
-    # Behind the web proxy every request comes from the proxy's IP; trusting
-    # X-Forwarded-For safely arrives with rate limiting (PROGRESS.md, open item).
     user_agent = request.headers.get("user-agent")
-    return ClientInfo(
-        ip=_valid_ip(request.client.host if request.client else None),
-        user_agent=user_agent[:300] if user_agent else None,
-    )
+    return ClientInfo(ip=client_ip(request), user_agent=user_agent[:300] if user_agent else None)

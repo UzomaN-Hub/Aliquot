@@ -6,6 +6,7 @@ token exists yet. It is checked against the database (the refresh token must bel
 to that lab under RLS). Every other request takes `lab_id` from the signed token.
 """
 
+import hashlib
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -13,6 +14,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.db import lab_transaction, set_current_lab, transaction
 from app.core.errors import AppError
@@ -87,6 +89,13 @@ class TwoStep:
 MAX_CODE_ATTEMPTS = 5
 LOCK_MINUTES = 15
 
+# Sign-in rate limits (ARCHITECTURE.md §9, decision 026): wrong passwords in 10 minutes
+# for one email from one IP, and for one IP across all emails (someone trying one
+# password on many accounts). Both per lab.
+SIGN_IN_WINDOW_MINUTES = 10
+MAX_FAILED_PER_EMAIL_AND_IP = 5
+MAX_FAILED_PER_IP = 20
+
 
 def invalid_credentials() -> AppError:
     return AppError(
@@ -119,6 +128,15 @@ def recovery_code_invalid() -> AppError:
         "recovery_code_invalid",
         "That recovery code didn't work. Check it, or use one you haven't used before.",
         "recovery_code",
+    )
+
+
+def too_many_sign_ins() -> AppError:
+    return AppError(
+        429,
+        "too_many_sign_in_attempts",
+        f"Too many sign-in attempts. Wait up to {SIGN_IN_WINDOW_MINUTES} minutes and try "
+        "again, or ask your lab manager for help.",
     )
 
 
@@ -171,70 +189,150 @@ async def _issue(
     return row, signed_in
 
 
+# ── Sign-in rate limits (decision 026) ───────────────────────────────────
+def _limit_keys(lab_slug: str, email: str, ip: str | None) -> tuple[str, str]:
+    """(email + IP key, IP key). The email is hashed: keys may show up in Redis tools."""
+    email_hash = hashlib.sha256(email.encode()).hexdigest()[:32]
+    where = ip or "unknown"
+    return f"signin:{lab_slug}:{email_hash}:{where}", f"signin:{lab_slug}:ip:{where}"
+
+
+async def _over_limit_in_redis(keys: tuple[str, str]) -> bool | None:
+    """True or False from Redis, or None when Redis can't answer."""
+    try:
+        per_email, per_ip = await rate_limit.counts(*keys)
+    except rate_limit.LimiterUnavailable:
+        return None
+    return per_email >= MAX_FAILED_PER_EMAIL_AND_IP or per_ip >= MAX_FAILED_PER_IP
+
+
+async def _over_limit_in_database(
+    session: AsyncSession, email: str, ip: str | None, now: datetime
+) -> bool:
+    """The backup when Redis is down: the audit log already holds every failed sign-in."""
+    since = now - timedelta(minutes=SIGN_IN_WINDOW_MINUTES)
+    failed = "auth.sign_in_failed"
+    if await audit.count_since(session, action=failed, ip=ip, since=since) >= MAX_FAILED_PER_IP:
+        return True
+    per_email = await audit.count_since(session, action=failed, ip=ip, since=since, email=email)
+    return per_email >= MAX_FAILED_PER_EMAIL_AND_IP
+
+
+async def _record_in_redis(keys: tuple[str, str], *, failed: bool) -> None:
+    try:
+        if failed:
+            await rate_limit.hit(SIGN_IN_WINDOW_MINUTES * 60, *keys)
+        else:
+            await rate_limit.clear(keys[0])  # a right password resets that email's count
+    except rate_limit.LimiterUnavailable:
+        pass  # the audit log has the attempt, and the database count covers it
+
+
 async def sign_in(
     lab_slug: str, email: str, password: str, client: ClientInfo
 ) -> SignedIn | TwoStep:
-    """Step 1. Staff who need 2FA get a challenge for step 2 instead of a session."""
-    now = datetime.now(UTC)
-    result: SignedIn | TwoStep | None = None
+    """Step 1. Staff who need 2FA get a challenge for step 2 instead of a session.
 
+    Rate limits come first, before the slow password check: in Redis without touching
+    the database at all, or, if Redis is down, from the audit log (decision 026)."""
+    now = datetime.now(UTC)
+    normalised = staff.normalise_email(email)
+    keys = _limit_keys(lab_slug, normalised, client.ip)
+    over_limit = await _over_limit_in_redis(keys)
+    if over_limit:
+        raise too_many_sign_ins()
+
+    result: SignedIn | TwoStep | None = None
+    blocked = False
     async with transaction() as session:
         lab = await tenants.find_active_lab(session, lab_slug)
         await set_current_lab(session, lab.id)
-        account = await staff.find_account_by_email(session, email)
-        usable = account is not None and account.is_active and account.password_hash is not None
-        # Always run the slow hash check, even for unknown emails (timing stays equal).
-        password_ok = verify_password(
-            account.password_hash if account and usable else None, password
-        )
-
-        if account is not None and usable and password_ok and account.needs_two_step:
-            if password_needs_rehash(account.password_hash or ""):
-                await staff.update_password_hash(session, account.id, hash_password(password))
-            result = _two_step(account, lab)
-        elif account is not None and usable and password_ok:
-            family_id = uuid7()
-            expires_at = now + timedelta(days=get_settings().refresh_token_days)
-            row, result = await _issue(
-                session,
-                lab=lab,
-                account=account,
-                family_id=family_id,
-                expires_at=expires_at,
-                now=now,
-                client=client,
-            )
-            stored_hash = account.password_hash or ""
-            rehash = hash_password(password) if password_needs_rehash(stored_hash) else None
-            await staff.record_sign_in(session, account.id, now, rehash)
+        if over_limit is None:
+            blocked = await _over_limit_in_database(session, normalised, client.ip, now)
+        if blocked:
+            # Recorded (the database is answering anyway), then refused after commit.
             await audit.record(
                 session,
                 lab_id=lab.id,
-                actor_type=ActorType.USER,
-                actor_id=account.id,
-                action="auth.sign_in",
-                entity="session",
-                entity_id=row.id,
+                actor_type=ActorType.SYSTEM,
+                actor_id=None,
+                action="auth.sign_in_blocked",
+                entity="user",
+                entity_id=None,
+                after={"email": normalised},
                 ip=client.ip,
             )
         else:
-            # Committed with the transaction even though sign-in fails: the record of
-            # failed attempts is what later lockout notices are built on.
-            await audit.record(
-                session,
-                lab_id=lab.id,
-                actor_type=ActorType.USER if account else ActorType.SYSTEM,
-                actor_id=account.id if account else None,
-                action="auth.sign_in_failed",
-                entity="user",
-                entity_id=account.id if account else None,
-                after={"email": staff.normalise_email(email)},
-                ip=client.ip,
-            )
+            result = await _check_password(session, lab, normalised, password, now, client)
 
+    if blocked:
+        raise too_many_sign_ins()
+    if over_limit is not None:  # Redis answered a moment ago: keep its count current
+        await _record_in_redis(keys, failed=result is None)
     if result is None:
         raise invalid_credentials()
     return result
+
+
+async def _check_password(
+    session: AsyncSession,
+    lab: PublicLab,
+    email: str,
+    password: str,
+    now: datetime,
+    client: ClientInfo,
+) -> SignedIn | TwoStep | None:
+    """The session, the 2FA step, or None for a wrong password (audited either way)."""
+    account = await staff.find_account_by_email(session, email)
+    usable = account is not None and account.is_active and account.password_hash is not None
+    # Always run the slow hash check, even for unknown emails (timing stays equal).
+    password_ok = verify_password(account.password_hash if account and usable else None, password)
+
+    if account is not None and usable and password_ok and account.needs_two_step:
+        if password_needs_rehash(account.password_hash or ""):
+            await staff.update_password_hash(session, account.id, hash_password(password))
+        return _two_step(account, lab)
+
+    if account is not None and usable and password_ok:
+        expires_at = now + timedelta(days=get_settings().refresh_token_days)
+        row, signed_in = await _issue(
+            session,
+            lab=lab,
+            account=account,
+            family_id=uuid7(),
+            expires_at=expires_at,
+            now=now,
+            client=client,
+        )
+        stored_hash = account.password_hash or ""
+        rehash = hash_password(password) if password_needs_rehash(stored_hash) else None
+        await staff.record_sign_in(session, account.id, now, rehash)
+        await audit.record(
+            session,
+            lab_id=lab.id,
+            actor_type=ActorType.USER,
+            actor_id=account.id,
+            action="auth.sign_in",
+            entity="session",
+            entity_id=row.id,
+            ip=client.ip,
+        )
+        return signed_in
+
+    # Committed with the transaction even though sign-in fails: these entries are
+    # what the database rate limit counts when Redis is down.
+    await audit.record(
+        session,
+        lab_id=lab.id,
+        actor_type=ActorType.USER if account else ActorType.SYSTEM,
+        actor_id=account.id if account else None,
+        action="auth.sign_in_failed",
+        entity="user",
+        entity_id=account.id if account else None,
+        after={"email": email},
+        ip=client.ip,
+    )
+    return None
 
 
 # ── Two-step sign-in (decision 024) ──────────────────────────────────────

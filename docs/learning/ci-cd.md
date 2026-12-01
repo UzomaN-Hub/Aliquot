@@ -43,6 +43,7 @@
 - Then the same checks as on the laptop: `ruff check` (`--output-format=github` puts errors as comments on the PR's lines), `ruff format --check`, `mypy`, `pytest`.
 - `timeout-minutes` — a stuck job is killed instead of burning minutes for 6 hours.
 - `services: postgres` — a **service container**: GitHub starts `postgres:17-alpine` next to the job, waits for its health check, and exposes it on `127.0.0.1:5432`. Tests run against real Postgres, so RLS, roles and migrations are proven, not mocked. It's thrown away after the job.
+- `services: redis` — `redis:7.4-alpine` on `127.0.0.1:6379`, health-checked with `redis-cli ping`. The sign-in rate-limit tests use database 15 (`TEST_REDIS_URL`) and empty it before each test. They also point at a closed port on purpose, to prove the database backup takes over when Redis is down (decision 026).
 - `env:` database lines — dummy credentials that only exist inside that throwaway container. `TEST_DB_ADMIN_URL` lets pytest create its own `aliquot_test` database.
 - "Migrations up, down, up" — applies every migration, rolls all of them back, applies again. Catches a broken `downgrade()` before it's needed in an emergency.
 

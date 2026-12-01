@@ -109,6 +109,20 @@ describe("SignInForm", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("too many attempts: says to wait, keeps the person on the form", async () => {
+    fetchMock.mockResolvedValue(
+      json(429, {
+        code: "too_many_sign_in_attempts",
+        message:
+          "Too many sign-in attempts. Wait up to 10 minutes and try again, or ask your lab manager for help.",
+      }),
+    );
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
+    await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wait up to 10 minutes");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("explains a network failure in plain words", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
