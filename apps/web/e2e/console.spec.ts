@@ -5,7 +5,7 @@ import { totp } from "./support/totp";
 /**
  * The platform console end to end, as a super-admin would do it on day one:
  * 2FA setup (QR really drawn) → create a lab → the new Manager sets a password and
- * signs in → suspend the lab → its staff can no longer sign in.
+ * signs in with two-step sign-in → suspend the lab → its staff can no longer sign in.
  */
 const ADMIN_PASSWORD = "e2e-admin-password-2026"; // fictional, from e2e_seed.py
 const MANAGER_PASSWORD = "a long first password for the e2e lab";
@@ -61,6 +61,15 @@ test("console: 2FA setup, create a lab, invite, suspend", async ({ page }, testI
   await page.getByLabel("Email").fill(managerEmail);
   await page.getByLabel("Password", { exact: true }).fill(MANAGER_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
+
+  // A Manager's first sign-in sets up two-step sign-in (decision 024): the Stage 3 gate.
+  await expect(page.getByRole("heading", { name: "Set up two-step sign-in" })).toBeVisible();
+  const managerKey = (await page.getByTestId("totp-key").textContent()) ?? "";
+  await page.getByLabel("6-digit code").fill(totp(managerKey));
+  await page.getByRole("button", { name: "Turn on and continue" }).click();
+  await expect(page.getByRole("list", { name: "Recovery codes" }).locator("li")).toHaveCount(10);
+  await page.getByLabel("I've saved these codes somewhere safe").check();
+  await page.getByRole("button", { name: `Continue to ${labName}` }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Ngozi");
 
   // ── Suspend the lab from the console ────────────────────────────────────

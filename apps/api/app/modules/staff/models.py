@@ -48,6 +48,9 @@ class User(Base):
     )
     totp_secret_enc: Mapped[str | None]
     totp_required: Mapped[bool] = mapped_column(server_default="false")
+    totp_last_step: Mapped[int | None]  # the last code's time step: no replays
+    totp_failed_attempts: Mapped[int] = mapped_column(server_default="0")
+    totp_locked_until: Mapped[datetime | None]
     last_login_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())

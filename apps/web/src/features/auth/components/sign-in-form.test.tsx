@@ -52,7 +52,7 @@ async function fill(email: string, password: string) {
 
 describe("SignInForm", () => {
   it("says what to fix on submit, without calling the API", async () => {
-    render(<SignInForm lab="tavnit" />);
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
     await fill("", "");
     expect(await screen.findByText("Enter your email address.")).toBeInTheDocument();
     expect(screen.getByText("Enter your password.")).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe("SignInForm", () => {
   });
 
   it("checks the email's shape", async () => {
-    render(<SignInForm lab="tavnit" />);
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
     await fill("ifeoma", "secret");
     expect(
       await screen.findByText("Enter an email address like name@example.com."),
@@ -68,14 +68,14 @@ describe("SignInForm", () => {
   });
 
   it("does not show errors while the person is still typing", async () => {
-    render(<SignInForm lab="tavnit" />);
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
     await userEvent.type(screen.getByLabelText("Email"), "ifeo");
     expect(screen.queryByText(/Enter an email address/)).not.toBeInTheDocument();
   });
 
   it("signs in, keeps the session in memory and opens the lab", async () => {
     fetchMock.mockResolvedValue(json(200, session));
-    render(<SignInForm lab="tavnit" />);
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
     await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/l/tavnit"));
@@ -96,7 +96,7 @@ describe("SignInForm", () => {
         message: "That email and password don't match. Try again or reset your password.",
       }),
     );
-    render(<SignInForm lab="tavnit" />);
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
     await fill("ifeoma@tavnit-labs.example", "wrong");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -111,10 +111,123 @@ describe("SignInForm", () => {
 
   it("explains a network failure in plain words", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
-    render(<SignInForm lab="tavnit" />);
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
     await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Can't reach the server. Check your connection and try again.",
     );
+  });
+  // ── Two-step sign-in (decision 024) ──────────────────────────────────────
+  const QR = "data:image/svg+xml;base64,PHN2Zy8+";
+  const CODES = Array.from({ length: 10 }, (_, i) => `ABCD-EFGH-JKMN-PQ${i}${i}`);
+
+  async function enterCode(code: string, button: string) {
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("6-digit code"), code);
+    await user.click(screen.getByRole("button", { name: button }));
+  }
+
+  it("a Manager's first sign-in sets up the app, shows recovery codes once, then opens the lab", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json(200, {
+          step: "setup",
+          challenge: "challenge-token",
+          setup: { secret: "JBSWY3DPEHPK3PXP", otpauth_uri: "otpauth://totp/x", qr_image: QR },
+        }),
+      )
+      .mockResolvedValueOnce(json(200, { ...session, recovery_codes: CODES }));
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
+    await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
+
+    expect(await screen.findByRole("img", { name: /QR code/ })).toHaveAttribute("src", QR);
+    expect(screen.getByTestId("totp-key")).toHaveTextContent("JBSW Y3DP EHPK 3PXP");
+    expect(useSessionStore.getState().session).toBeNull(); // nothing before the code
+    // No recovery codes exist yet, so that way out isn't offered.
+    expect(screen.queryByRole("button", { name: /recovery code/ })).not.toBeInTheDocument();
+
+    await enterCode("123 456", "Turn on and continue");
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe("/api/v1/auth/verify");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      lab: "tavnit",
+      challenge: "challenge-token",
+      code: "123456",
+    });
+
+    const list = await screen.findByRole("list", { name: "Recovery codes" });
+    expect(list.querySelectorAll("li")).toHaveLength(10);
+    const proceed = screen.getByRole("button", { name: "Continue to Tavnit Labs" });
+    expect(proceed).toBeDisabled(); // not until they say the codes are saved
+    expect(replace).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByLabelText("I've saved these codes somewhere safe"));
+    await userEvent.click(proceed);
+    expect(replace).toHaveBeenCalledWith("/l/tavnit");
+    expect(useSessionStore.getState().session?.user.fullName).toBe("Ifeoma Adeyemi");
+  });
+
+  it("with 2FA on: the code signs in straight away", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { step: "verify", challenge: "challenge-token" }))
+      .mockResolvedValueOnce(json(200, session));
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
+    await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
+
+    expect(await screen.findByText(/enter the 6-digit code for Tavnit Labs/)).toBeInTheDocument();
+    await enterCode("123456", "Sign in");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/l/tavnit"));
+  });
+
+  it("a wrong code: says so, clears and focuses the field", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { step: "verify", challenge: "challenge-token" }))
+      .mockResolvedValueOnce(
+        json(401, {
+          code: "code_invalid",
+          message: "That code didn't work. Check the time on your phone and try the newest code.",
+          field: "code",
+        }),
+      );
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
+    await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
+    await enterCode("000000", "Sign in");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("That code didn't work.");
+    const field = screen.getByLabelText("6-digit code");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveValue("");
+  });
+
+  it("an expired challenge goes back to the password step", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { step: "verify", challenge: "challenge-token" }))
+      .mockResolvedValueOnce(
+        json(401, { code: "challenge_expired", message: "Sign-in took too long. Start again." }),
+      );
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
+    await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
+    await enterCode("123456", "Sign in");
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
+  });
+
+  it("a recovery code signs in and says how many are left", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { step: "verify", challenge: "challenge-token" }))
+      .mockResolvedValueOnce(json(200, { ...session, recovery_codes_left: 9 }));
+    render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
+    await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Use a recovery code instead" }));
+    await user.type(screen.getByLabelText("Recovery code"), "abcd efgh jkmn pqrs");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe("/api/v1/auth/recover");
+    expect(JSON.parse(String(init?.body))).toMatchObject({ recovery_code: "ABCDEFGHJKMNPQRS" });
+    expect(await screen.findByText(/You have 9 recovery codes left/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continue to Tavnit Labs" }));
+    expect(replace).toHaveBeenCalledWith("/l/tavnit");
   });
 });

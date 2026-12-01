@@ -10,10 +10,15 @@ from app.modules.auth.schemas import (
     LabResponse,
     LinkRequest,
     LinkResponse,
+    RecoverRequest,
     SessionResponse,
     SetPasswordRequest,
     SignInRequest,
+    TotpSetup,
+    TwoStepResponse,
     UserResponse,
+    VerifiedSessionResponse,
+    VerifyRequest,
 )
 from app.modules.staff.service import StaffAccount
 
@@ -70,13 +75,57 @@ def _respond(signed_in: service.SignedIn, response: Response) -> SessionResponse
 
 
 @router.post("/sign-in", summary="Sign in with email and password")
-async def sign_in(body: SignInRequest, request: Request, response: Response) -> SessionResponse:
-    """Returns a 15-minute access token and sets the refresh cookie for this lab.
+async def sign_in(
+    body: SignInRequest, request: Request, response: Response
+) -> SessionResponse | TwoStepResponse:
+    """Returns a 15-minute access token and sets the refresh cookie for this lab, or,
+    for staff who need two-step sign-in, a challenge for `/verify` and no tokens.
 
-    Not idempotency-keyed on purpose: a replayed sign-in must not hand out stored tokens.
+    Not idempotency-keyed on purpose (nor are verify and recover): a replayed sign-in
+    must not hand out stored tokens, and a code can't be used twice anyway.
     """
-    signed_in = await service.sign_in(body.lab, body.email, body.password, client_info(request))
-    return _respond(signed_in, response)
+    result = await service.sign_in(body.lab, body.email, body.password, client_info(request))
+    if isinstance(result, service.TwoStep):
+        response.headers["Cache-Control"] = "no-store"  # may carry a new secret
+        setup = result.setup
+        return TwoStepResponse(
+            step=result.step,
+            challenge=result.challenge,
+            setup=TotpSetup(
+                secret=setup.secret, otpauth_uri=setup.otpauth_uri, qr_image=setup.qr_image
+            )
+            if setup
+            else None,
+        )
+    return _respond(result, response)
+
+
+def _verified(signed_in: service.SignedIn, response: Response) -> VerifiedSessionResponse:
+    return VerifiedSessionResponse(
+        **_respond(signed_in, response).model_dump(),
+        recovery_codes=list(signed_in.recovery_codes) if signed_in.recovery_codes else None,
+        recovery_codes_left=signed_in.recovery_codes_left,
+    )
+
+
+@router.post("/verify", summary="Two-step sign-in, step 2: the 6-digit code")
+async def verify(
+    body: VerifyRequest, request: Request, response: Response
+) -> VerifiedSessionResponse:
+    """The first time, this also turns two-step sign-in on and returns ten recovery
+    codes, shown once."""
+    signed_in = await service.verify(body.lab, body.challenge, body.code, client_info(request))
+    return _verified(signed_in, response)
+
+
+@router.post("/recover", summary="Step 2 without the phone: a single-use recovery code")
+async def recover(
+    body: RecoverRequest, request: Request, response: Response
+) -> VerifiedSessionResponse:
+    signed_in = await service.verify_recovery(
+        body.lab, body.challenge, body.recovery_code, client_info(request)
+    )
+    return _verified(signed_in, response)
 
 
 @router.post(

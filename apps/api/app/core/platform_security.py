@@ -124,14 +124,17 @@ def decrypt_secret(secret_enc: str) -> str | None:
         return None
 
 
-def totp_provisioning(secret: str, email: str) -> tuple[str, str]:
+def totp_provisioning(secret: str, email: str, issuer: str | None = None) -> tuple[str, str]:
     """(otpauth:// link for authenticator apps, QR code as an image data URI).
+
+    `issuer` is the name the authenticator app shows above the code: the console by
+    default, the lab's own name for lab staff (decision 024).
 
     A complete SVG with its namespace, so browsers can show it in an <img>; inline
     SVG (without xmlns) renders nothing there.
     """
     uri = pyotp.TOTP(secret).provisioning_uri(
-        name=email, issuer_name=f"{get_settings().platform_name} console"
+        name=email, issuer_name=issuer or f"{get_settings().platform_name} console"
     )
     image = segno.make(uri, error="m").svg_data_uri(
         scale=5, border=2, dark="#1f1e1c", light="#fbf9f4"

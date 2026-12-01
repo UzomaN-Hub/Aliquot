@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { AuthCard, AuthFrame, AuthLead, AuthTitle } from "@/components/patterns/auth-frame";
+import { AuthCard, AuthFrame, AuthTitle } from "@/components/patterns/auth-frame";
 import { StainBackdrop } from "@/components/patterns/stain-backdrop";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { SignInForm } from "@/features/auth/components/sign-in-form";
@@ -49,11 +49,7 @@ async function SignInScreen({ slug }: { slug: string }) {
       credit={`Powered by ${serverConfig.PLATFORM_NAME}`}
     >
       {lab.status === "active" ? (
-        <>
-          <AuthTitle lead="Welcome" accent="back" />
-          <AuthLead>Sign in to {lab.name} with your work email.</AuthLead>
-          <SignInForm lab={lab.slug} />
-        </>
+        <SignInForm lab={lab.slug} labName={lab.name} />
       ) : (
         <>
           {/* Suspended lab (FLOWS.md §1): staff can't sign in; data is kept. */}

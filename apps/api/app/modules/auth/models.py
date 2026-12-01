@@ -55,3 +55,19 @@ class AuthToken(Base):
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RecoveryCode(Base):
+    """A single-use way in when the phone is gone (decision 024). Stored hashed, like
+    the console's (decision 023); used and cancelled codes stay as a record."""
+
+    __tablename__ = "recovery_codes"
+    __table_args__ = (ForeignKeyConstraint(["lab_id", "user_id"], ["users.lab_id", "users.id"]),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    lab_id: Mapped[UUID] = mapped_column(ForeignKey("labs.id"))
+    user_id: Mapped[UUID]
+    code_hash: Mapped[str] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    used_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]

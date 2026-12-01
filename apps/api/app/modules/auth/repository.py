@@ -1,11 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.ids import uuid7
-from app.modules.auth.models import AuthSession, AuthToken, TokenPurpose
+from app.modules.auth.models import AuthSession, AuthToken, RecoveryCode, TokenPurpose
 
 # Every query runs inside a lab-scoped transaction: RLS adds the lab filter, so a
 # refresh token from another lab is simply not found.
@@ -58,4 +59,37 @@ async def insert_token(
 async def get_token_by_hash(session: AsyncSession, token_hash: str) -> AuthToken | None:
     return await session.scalar(
         select(AuthToken).where(AuthToken.token_hash == token_hash).with_for_update()
+    )
+
+
+# ── Recovery codes (decision 024) ────────────────────────────────────────
+def _usable(user_id: UUID) -> tuple[ColumnElement[bool], ...]:
+    """One person's codes that are neither used nor cancelled (the partial index)."""
+    return (
+        RecoveryCode.user_id == user_id,
+        RecoveryCode.used_at.is_(None),
+        RecoveryCode.revoked_at.is_(None),
+    )
+
+
+async def count_usable_recovery_codes(session: AsyncSession, user_id: UUID) -> int:
+    return int(await session.scalar(select(func.count()).where(*_usable(user_id))) or 0)
+
+
+async def revoke_recovery_codes(session: AsyncSession, user_id: UUID, at: datetime) -> None:
+    await session.execute(update(RecoveryCode).where(*_usable(user_id)).values(revoked_at=at))
+
+
+async def add_recovery_codes(session: AsyncSession, rows: list[RecoveryCode]) -> None:
+    session.add_all(rows)
+    await session.flush()
+
+
+async def get_usable_recovery_code(
+    session: AsyncSession, user_id: UUID, code_hash: str
+) -> RecoveryCode | None:
+    return await session.scalar(
+        select(RecoveryCode)
+        .where(RecoveryCode.code_hash == code_hash, *_usable(user_id))
+        .with_for_update()
     )

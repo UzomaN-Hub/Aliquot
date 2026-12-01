@@ -37,7 +37,8 @@ def _actions(db: Connection) -> list[str]:
 @pytest.fixture
 def lab(db: Connection) -> UUID:
     lab_id = make_lab(db, "demo")
-    make_user(db, lab_id, roles=("chief_scientist",), sections=("chem_path", "haematology"))
+    # A Lab Scientist: password only. Two-step sign-in has its own tests (test_two_step.py).
+    make_user(db, lab_id, roles=("lab_scientist",), sections=("chem_path", "haematology"))
     return lab_id
 
 
@@ -49,7 +50,7 @@ def test_sign_in_returns_tokens_and_a_locked_down_cookie(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["user"]["roles"] == ["chief_scientist"]
+    assert body["user"]["roles"] == ["lab_scientist"]
     assert body["user"]["sections"] == ["chem_path", "haematology"]
     assert body["lab"] == {"name": "Demo Laboratory", "slug": "demo", "timezone": "Africa/Lagos"}
     assert body["expires_in"] == 15 * 60

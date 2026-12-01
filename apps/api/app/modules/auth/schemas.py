@@ -43,6 +43,44 @@ class SessionResponse(BaseModel):
     lab: LabResponse
 
 
+class VerifiedSessionResponse(SessionResponse):
+    """The session after step 2 of two-step sign-in (decision 024)."""
+
+    recovery_codes: list[str] | None = Field(
+        default=None,
+        description="Only when this code turned 2FA on: ten single-use codes, shown once.",
+    )
+    recovery_codes_left: int | None = Field(
+        default=None, description="Only after signing in with a recovery code."
+    )
+
+
+class TotpSetup(BaseModel):
+    secret: str = Field(description="For typing into an authenticator app by hand.")
+    otpauth_uri: str
+    qr_image: str = Field(description="QR code of otpauth_uri, as an SVG data: URI for <img>.")
+
+
+class TwoStepResponse(BaseModel):
+    """The password was right and this person needs a code: no tokens yet."""
+
+    step: Literal["verify", "setup"]
+    challenge: str = Field(description="Proof the password step passed; valid 5 minutes.")
+    setup: TotpSetup | None = None
+
+
+class VerifyRequest(BaseModel):
+    lab: str = LabSlug
+    challenge: str = Field(min_length=20, max_length=2000)
+    code: str = Field(min_length=6, max_length=12)
+
+
+class RecoverRequest(BaseModel):
+    lab: str = LabSlug
+    challenge: str = Field(min_length=20, max_length=2000)
+    recovery_code: str = Field(min_length=16, max_length=40)
+
+
 class LinkRequest(BaseModel):
     """Invite or reset link. The token is sent in the body, never in a URL."""
 

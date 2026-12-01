@@ -1,12 +1,14 @@
-"""Auth: sign in, refresh, sign out (ARCHITECTURE.md §9, decision 013).
+"""Auth: sign in (two steps for Managers and Chief Scientists), refresh, sign out
+(ARCHITECTURE.md §9, decisions 013 and 024).
 
 The lab comes from the sign-in page's address only at sign-in and refresh, where no
 token exists yet. It is checked against the database (the refresh token must belong
 to that lab under RLS). Every other request takes `lab_id` from the signed token.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,9 +17,21 @@ from app.core.config import get_settings
 from app.core.db import lab_transaction, set_current_lab, transaction
 from app.core.errors import AppError
 from app.core.ids import uuid7
+from app.core.platform_security import (
+    RECOVERY_CODE_COUNT,
+    decrypt_secret,
+    encrypt_secret,
+    new_recovery_code,
+    new_totp_secret,
+    normalise_recovery_code,
+    totp_provisioning,
+    verify_totp,
+)
 from app.core.security import (
     AccessClaims,
     create_access_token,
+    create_lab_mfa_challenge,
+    decode_lab_mfa_challenge,
     hash_password,
     hash_token,
     new_refresh_token,
@@ -27,9 +41,9 @@ from app.core.security import (
 from app.modules.audit import service as audit
 from app.modules.audit.models import ActorType
 from app.modules.auth import repository
-from app.modules.auth.models import AuthSession, AuthToken, TokenPurpose
+from app.modules.auth.models import AuthSession, AuthToken, RecoveryCode, TokenPurpose
 from app.modules.staff import service as staff
-from app.modules.staff.service import StaffAccount
+from app.modules.staff.service import StaffAccount, TwoStepState
 from app.modules.tenants import service as tenants
 from app.modules.tenants.repository import PublicLab
 
@@ -48,6 +62,30 @@ class SignedIn:
     refresh_expires_at: datetime
     account: StaffAccount
     lab: PublicLab
+    # Two-step sign-in only (decision 024): the new set when this code turned 2FA on,
+    # or how many are left after signing in with one.
+    recovery_codes: tuple[str, ...] | None = None
+    recovery_codes_left: int | None = None
+
+
+@dataclass(frozen=True)
+class TotpSetupInfo:
+    secret: str
+    otpauth_uri: str
+    qr_image: str
+
+
+@dataclass(frozen=True)
+class TwoStep:
+    """The password was right; a code comes next. No tokens exist yet."""
+
+    step: Literal["verify", "setup"]
+    challenge: str
+    setup: TotpSetupInfo | None = None
+
+
+MAX_CODE_ATTEMPTS = 5
+LOCK_MINUTES = 15
 
 
 def invalid_credentials() -> AppError:
@@ -60,6 +98,34 @@ def invalid_credentials() -> AppError:
 
 def session_ended() -> AppError:
     return AppError(401, "session_ended", "Your session has ended. Sign in again.")
+
+
+def challenge_expired() -> AppError:
+    return AppError(401, "challenge_expired", "Sign-in took too long. Start again.")
+
+
+def code_invalid() -> AppError:
+    return AppError(
+        401,
+        "code_invalid",
+        "That code didn't work. Check the time on your phone and try the newest code.",
+        "code",
+    )
+
+
+def recovery_code_invalid() -> AppError:
+    return AppError(
+        401,
+        "recovery_code_invalid",
+        "That recovery code didn't work. Check it, or use one you haven't used before.",
+        "recovery_code",
+    )
+
+
+def too_many_attempts() -> AppError:
+    return AppError(
+        429, "too_many_attempts", f"Too many wrong tries. Try again in {LOCK_MINUTES} minutes."
+    )
 
 
 async def _issue(
@@ -105,9 +171,12 @@ async def _issue(
     return row, signed_in
 
 
-async def sign_in(lab_slug: str, email: str, password: str, client: ClientInfo) -> SignedIn:
+async def sign_in(
+    lab_slug: str, email: str, password: str, client: ClientInfo
+) -> SignedIn | TwoStep:
+    """Step 1. Staff who need 2FA get a challenge for step 2 instead of a session."""
     now = datetime.now(UTC)
-    result: SignedIn | None = None
+    result: SignedIn | TwoStep | None = None
 
     async with transaction() as session:
         lab = await tenants.find_active_lab(session, lab_slug)
@@ -119,7 +188,11 @@ async def sign_in(lab_slug: str, email: str, password: str, client: ClientInfo) 
             account.password_hash if account and usable else None, password
         )
 
-        if account is not None and usable and password_ok:
+        if account is not None and usable and password_ok and account.needs_two_step:
+            if password_needs_rehash(account.password_hash or ""):
+                await staff.update_password_hash(session, account.id, hash_password(password))
+            result = _two_step(account, lab)
+        elif account is not None and usable and password_ok:
             family_id = uuid7()
             expires_at = now + timedelta(days=get_settings().refresh_token_days)
             row, result = await _issue(
@@ -162,6 +235,237 @@ async def sign_in(lab_slug: str, email: str, password: str, client: ClientInfo) 
     if result is None:
         raise invalid_credentials()
     return result
+
+
+# ── Two-step sign-in (decision 024) ──────────────────────────────────────
+def _two_step(account: StaffAccount, lab: PublicLab) -> TwoStep:
+    if account.two_step_on:
+        return TwoStep(step="verify", challenge=create_lab_mfa_challenge(account.id, lab.id))
+    # First time: the new secret rides, encrypted, inside the challenge. Nothing is
+    # saved until a code from the phone proves it was scanned.
+    secret = new_totp_secret()
+    uri, image = totp_provisioning(secret, account.email, issuer=lab.name)
+    return TwoStep(
+        step="setup",
+        challenge=create_lab_mfa_challenge(account.id, lab.id, encrypt_secret(secret)),
+        setup=TotpSetupInfo(secret=secret, otpauth_uri=uri, qr_image=image),
+    )
+
+
+async def _open_challenge(
+    session: AsyncSession, lab_slug: str, challenge: str, now: datetime
+) -> tuple[PublicLab, UUID, str | None, TwoStepState]:
+    """Check the challenge belongs to this lab, then lock the person's row so two code
+    checks run one after the other (the try count and the used step can't race)."""
+    claim = decode_lab_mfa_challenge(challenge)
+    if claim is None:
+        raise challenge_expired()
+    lab = await tenants.find_active_lab(session, lab_slug)
+    if lab.id != claim.lab_id:
+        raise challenge_expired()  # a challenge from another lab's sign-in page
+    await set_current_lab(session, lab.id)
+    state = await staff.lock_two_step(session, claim.user_id)
+    if state is None or not state.is_active:
+        raise challenge_expired()
+    if state.locked_until is not None and state.locked_until > now:
+        raise too_many_attempts()
+    return lab, claim.user_id, claim.pending_secret_enc, state
+
+
+async def _wrong_code(
+    session: AsyncSession,
+    *,
+    lab_id: UUID,
+    user_id: UUID,
+    state: TwoStepState,
+    now: datetime,
+    client: ClientInfo,
+    action: str,
+) -> AppError:
+    """Count a wrong code (authenticator or recovery). The caller lets the transaction
+    commit and raises afterwards, so the count survives the failed request. Five in a
+    row lock code entry for 15 minutes."""
+    failed = state.failed_attempts + 1
+    locked_until: datetime | None = None
+    error = code_invalid()
+    if failed >= MAX_CODE_ATTEMPTS:
+        failed, locked_until, error = 0, now + timedelta(minutes=LOCK_MINUTES), too_many_attempts()
+    await staff.record_two_step_failure(
+        session, user_id, failed_attempts=failed, locked_until=locked_until
+    )
+    await audit.record(
+        session,
+        lab_id=lab_id,
+        actor_type=ActorType.USER,
+        actor_id=user_id,
+        action=action,
+        entity="user",
+        entity_id=user_id,
+        ip=client.ip,
+    )
+    return error
+
+
+async def _new_recovery_codes(
+    session: AsyncSession, lab_id: UUID, user_id: UUID, now: datetime
+) -> tuple[str, ...]:
+    """Ten single-use codes, stored hashed. Any older unused set stops working."""
+    await repository.revoke_recovery_codes(session, user_id, now)
+    codes = tuple(new_recovery_code() for _ in range(RECOVERY_CODE_COUNT))
+    await repository.add_recovery_codes(
+        session,
+        [
+            RecoveryCode(
+                id=uuid7(),
+                lab_id=lab_id,
+                user_id=user_id,
+                code_hash=hash_token(normalise_recovery_code(code) or ""),
+                created_at=now,
+            )
+            for code in codes
+        ],
+    )
+    return codes
+
+
+async def _finish_sign_in(
+    session: AsyncSession,
+    *,
+    lab: PublicLab,
+    user_id: UUID,
+    now: datetime,
+    client: ClientInfo,
+    action: str,
+    audit_after: dict[str, object] | None = None,
+) -> SignedIn:
+    account = await staff.get_account(session, user_id)
+    if account is None or not account.is_active:
+        raise challenge_expired()
+    expires_at = now + timedelta(days=get_settings().refresh_token_days)
+    row, signed_in = await _issue(
+        session,
+        lab=lab,
+        account=account,
+        family_id=uuid7(),
+        expires_at=expires_at,
+        now=now,
+        client=client,
+    )
+    await audit.record(
+        session,
+        lab_id=lab.id,
+        actor_type=ActorType.USER,
+        actor_id=account.id,
+        action=action,
+        entity="session",
+        entity_id=row.id,
+        after=audit_after,
+        ip=client.ip,
+    )
+    return signed_in
+
+
+async def verify(lab_slug: str, challenge: str, code: str, client: ClientInfo) -> SignedIn:
+    """Step 2: the 6-digit code. The first time, it also turns 2FA on and hands out
+    recovery codes, shown once."""
+    now = datetime.now(UTC)
+    outcome: SignedIn | AppError = code_invalid()
+
+    async with transaction() as session:
+        lab, user_id, pending_secret_enc, state = await _open_challenge(
+            session, lab_slug, challenge, now
+        )
+        setting_up = pending_secret_enc is not None
+        if setting_up and state.secret_enc is not None:
+            raise challenge_expired()  # 2FA was turned on meanwhile: start again
+        secret_enc = pending_secret_enc if setting_up else state.secret_enc
+        secret = decrypt_secret(secret_enc) if secret_enc else None
+        step = verify_totp(secret, code, state.last_step) if secret else None
+
+        if step is None:
+            outcome = await _wrong_code(
+                session,
+                lab_id=lab.id,
+                user_id=user_id,
+                state=state,
+                now=now,
+                client=client,
+                action="auth.code_failed",
+            )
+        else:
+            await staff.record_two_step_success(
+                session,
+                user_id,
+                at=now,
+                step=step,
+                new_secret_enc=secret_enc if setting_up else None,
+            )
+            codes = await _new_recovery_codes(session, lab.id, user_id, now) if setting_up else None
+            signed_in = await _finish_sign_in(
+                session,
+                lab=lab,
+                user_id=user_id,
+                now=now,
+                client=client,
+                action="auth.2fa_enabled" if setting_up else "auth.sign_in",
+                audit_after={"recovery_codes": len(codes)} if codes else None,
+            )
+            outcome = replace(signed_in, recovery_codes=codes)
+
+    if isinstance(outcome, AppError):
+        raise outcome
+    return outcome
+
+
+async def verify_recovery(
+    lab_slug: str, challenge: str, recovery_code: str, client: ClientInfo
+) -> SignedIn:
+    """Step 2 without the phone: one recovery code, used once. Wrong codes count toward
+    the same 5-try lock as authenticator codes."""
+    now = datetime.now(UTC)
+    outcome: SignedIn | AppError = recovery_code_invalid()
+
+    async with transaction() as session:
+        lab, user_id, pending_secret_enc, state = await _open_challenge(
+            session, lab_slug, challenge, now
+        )
+        if pending_secret_enc is not None or state.secret_enc is None:
+            raise challenge_expired()  # no recovery codes exist before 2FA is on
+        normalised = normalise_recovery_code(recovery_code)
+        row = (
+            await repository.get_usable_recovery_code(session, user_id, hash_token(normalised))
+            if normalised
+            else None
+        )
+        if row is None:
+            error = await _wrong_code(
+                session,
+                lab_id=lab.id,
+                user_id=user_id,
+                state=state,
+                now=now,
+                client=client,
+                action="auth.recovery_code_failed",
+            )
+            outcome = recovery_code_invalid() if error.code == "code_invalid" else error
+        else:
+            row.used_at = now
+            await staff.record_two_step_success(session, user_id, at=now, step=None)
+            left = await repository.count_usable_recovery_codes(session, user_id)
+            signed_in = await _finish_sign_in(
+                session,
+                lab=lab,
+                user_id=user_id,
+                now=now,
+                client=client,
+                action="auth.sign_in_recovery_code",
+                audit_after={"recovery_codes_left": left},
+            )
+            outcome = replace(signed_in, recovery_codes_left=left)
+
+    if isinstance(outcome, AppError):
+        raise outcome
+    return outcome
 
 
 def _expired(row: AuthSession, now: datetime) -> bool:

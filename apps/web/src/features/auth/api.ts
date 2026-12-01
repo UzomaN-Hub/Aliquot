@@ -3,7 +3,14 @@ import { z } from "zod";
 import { ApiError, apiRequest } from "@/lib/api/client";
 import type { Session } from "@/stores/session";
 
-import { sessionResponseSchema, type SessionResponse, type SignInValues } from "./schemas";
+import {
+  sessionResponseSchema,
+  signInResponseSchema,
+  verifiedSessionSchema,
+  type SessionResponse,
+  type SignInValues,
+  type TwoStep,
+} from "./schemas";
 
 // Cookie routes need this header; a cross-site form can't send it (decision 013).
 const CSRF = { "X-CSRF-Protection": "1" };
@@ -23,12 +30,51 @@ function toSession(response: SessionResponse): Session {
   };
 }
 
-export async function signIn(lab: string, values: SignInValues): Promise<Session> {
-  const response = await apiRequest("/auth/sign-in", sessionResponseSchema, {
+/** Step 1. A session, or (Managers, Chief Scientists, anyone with 2FA on) the code step. */
+export async function signIn(lab: string, values: SignInValues): Promise<Session | TwoStep> {
+  const response = await apiRequest("/auth/sign-in", signInResponseSchema, {
     method: "POST",
     body: { lab, ...values },
   });
-  return toSession(response);
+  return "step" in response ? response : toSession(response);
+}
+
+export type Verified = {
+  session: Session;
+  /** Only when this code turned two-step sign-in on: shown once. */
+  recoveryCodes: string[] | null;
+  /** Only after signing in with a recovery code. */
+  recoveryCodesLeft: number | null;
+};
+
+/** Step 2: the 6-digit code (the first time, it also turns 2FA on). */
+export async function verifyCode(lab: string, challenge: string, code: string): Promise<Verified> {
+  const response = await apiRequest("/auth/verify", verifiedSessionSchema, {
+    method: "POST",
+    body: { lab, challenge, code },
+  });
+  return {
+    session: toSession(response),
+    recoveryCodes: response.recovery_codes ?? null,
+    recoveryCodesLeft: null,
+  };
+}
+
+/** Step 2 without the phone: a single-use recovery code. */
+export async function verifyRecoveryCode(
+  lab: string,
+  challenge: string,
+  recoveryCode: string,
+): Promise<Verified> {
+  const response = await apiRequest("/auth/recover", verifiedSessionSchema, {
+    method: "POST",
+    body: { lab, challenge, recovery_code: recoveryCode },
+  });
+  return {
+    session: toSession(response),
+    recoveryCodes: null,
+    recoveryCodesLeft: response.recovery_codes_left ?? null,
+  };
 }
 
 /**
