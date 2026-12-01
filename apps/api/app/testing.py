@@ -32,14 +32,28 @@ def make_user(
     sections: tuple[str, ...] = ("chem_path",),
     status: str = "active",
     password_hash: str | None = PASSWORD_HASH,
+    totp_secret: str | None = None,
+    totp_required: bool = False,
 ) -> UUID:
+    """A staff member. With `totp_secret`, two-step sign-in is already on (encrypted)."""
+    from app.core.platform_security import encrypt_secret
+
     user_id = uuid7()
     db.execute(
         text(
-            "INSERT INTO users (id, lab_id, full_name, email, password_hash, status) "
-            "VALUES (:id, :lab, 'Ada Nwosu', :email, :hash, :status)"
+            "INSERT INTO users (id, lab_id, full_name, email, password_hash, status, "
+            "totp_secret_enc, totp_required) "
+            "VALUES (:id, :lab, 'Ada Nwosu', :email, :hash, :status, :secret, :required)"
         ),
-        {"id": user_id, "lab": lab_id, "email": email, "hash": password_hash, "status": status},
+        {
+            "id": user_id,
+            "lab": lab_id,
+            "email": email,
+            "hash": password_hash,
+            "status": status,
+            "secret": encrypt_secret(totp_secret) if totp_secret else None,
+            "required": totp_required,
+        },
     )
     for role in roles:
         db.execute(

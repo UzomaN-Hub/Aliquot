@@ -123,7 +123,7 @@ def test_platform_role_has_no_access_to_staff_or_sessions(
 ) -> None:
     db.execute(text("SET ROLE aliquot_platform"))
     try:
-        for table in ("users", "sessions", "audit_log"):
+        for table in ("users", "sessions", "recovery_codes", "audit_log"):
             with pytest.raises(DBAPIError, match="permission denied"):
                 db.execute(text(f"SELECT count(*) FROM {table}"))  # noqa: S608  # fixed names
     finally:

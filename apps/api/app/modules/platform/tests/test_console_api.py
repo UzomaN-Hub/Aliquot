@@ -259,8 +259,10 @@ def test_invite_link_sets_the_first_password_once(client: TestClient, db: Connec
         "/v1/auth/sign-in",
         json={"lab": "tavnit", "email": "ifeoma@tavnit-labs.example", "password": new_password},
     )
+    # A Manager's first sign-in goes on to set up two-step sign-in (decision 024).
     assert signed_in.status_code == 200
-    assert signed_in.json()["user"]["roles"] == ["manager"]
+    assert signed_in.json()["step"] == "setup"
+    assert "access_token" not in signed_in.json()
 
 
 def test_invite_link_only_works_on_its_own_lab(client: TestClient, db: Connection) -> None:

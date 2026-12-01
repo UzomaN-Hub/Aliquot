@@ -4,8 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, type UseFormSetError } from "react-hook-form";
 
+import { RecoveryCodesView } from "@/components/patterns/recovery-codes";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/choice";
 import { Field, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
@@ -95,9 +95,10 @@ export function RecoveryCodes({ account }: { account: Account }) {
         }
       >
         {codes ? (
-          <CodesView
+          <RecoveryCodesView
             codes={codes}
-            email={account.email}
+            fileHeading={`Console recovery codes for ${account.email}`}
+            fileName="console-recovery-codes.txt"
             saved={saved}
             onSaved={setSaved}
             onDone={() => onOpenChange(false)}
@@ -174,72 +175,6 @@ function MakeCodesForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-function CodesView({
-  codes,
-  email,
-  saved,
-  onSaved,
-  onDone,
-}: {
-  codes: string[];
-  email: string;
-  saved: boolean;
-  onSaved: (saved: boolean) => void;
-  onDone: () => void;
-}) {
-  const [copied, setCopied] = useState(false);
-  const text = codes.join("\n");
-
-  async function copy() {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-  }
-
-  function download() {
-    const body = `Console recovery codes for ${email}\nEach works once.\n\n${text}\n`;
-    const url = URL.createObjectURL(new Blob([body], { type: "text/plain" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "console-recovery-codes.txt";
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <ol
-        aria-label="Recovery codes"
-        className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-control border border-hairline bg-surface px-4 py-3 font-mono text-body-lg select-all"
-      >
-        {codes.map((code) => (
-          <li key={code}>{code}</li>
-        ))}
-      </ol>
-      <div className="flex flex-wrap items-center gap-6">
-        <Button variant="link" onClick={() => void copy()}>
-          {copied ? "Copied" : "Copy codes"}
-        </Button>
-        <Button variant="link" onClick={download}>
-          Download as text
-        </Button>
-        <span role="status" className="text-body text-ink-secondary">
-          {copied ? "The codes are on your clipboard." : ""}
-        </span>
-      </div>
-      <Checkbox
-        label="I've saved these codes somewhere safe"
-        checked={saved}
-        onChange={(event) => onSaved(event.target.checked)}
-      />
-      <div>
-        <Button size="lg" disabled={!saved} onClick={onDone}>
-          Done
-        </Button>
-      </div>
-    </div>
   );
 }
 

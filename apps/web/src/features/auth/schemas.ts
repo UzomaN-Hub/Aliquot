@@ -52,3 +52,48 @@ export const sessionResponseSchema = z.object({
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
 export type Role = z.infer<typeof role>;
 export type Section = z.infer<typeof section>;
+
+// ── Two-step sign-in (decision 024) ─────────────────────────────────────
+/** Step 1 for staff who need a code: a challenge instead of a session. */
+export const twoStepSchema = z.object({
+  step: z.enum(["verify", "setup"]),
+  challenge: z.string(),
+  setup: z
+    .object({
+      secret: z.string(),
+      otpauth_uri: z.string(),
+      // Only our own SVG data URI is accepted as an image source.
+      qr_image: z.string().startsWith("data:image/svg+xml"),
+    })
+    .nullable()
+    .optional(),
+});
+export type TwoStep = z.infer<typeof twoStepSchema>;
+
+/** Sign-in answers with either a session or the next step. */
+export const signInResponseSchema = z.union([twoStepSchema, sessionResponseSchema]);
+
+/** After step 2: the session, plus new recovery codes (setup) or how many are left. */
+export const verifiedSessionSchema = sessionResponseSchema.extend({
+  recovery_codes: z.array(z.string()).nullable().optional(),
+  recovery_codes_left: z.number().int().nullable().optional(),
+});
+
+export const codeSchema = z.object({
+  code: z
+    .string()
+    .transform((value) => value.replace(/\s/g, ""))
+    .pipe(z.string().regex(/^\d{6}$/, "Enter the 6 digits from your authenticator app.")),
+});
+export type CodeValues = z.input<typeof codeSchema>;
+export type CodeOutput = z.output<typeof codeSchema>;
+
+/** As typed from paper: any case, spaces or dashes. The API normalises it again. */
+export const recoveryCodeSchema = z.object({
+  recovery_code: z
+    .string()
+    .transform((value) => value.replace(/[\s-]/g, "").toUpperCase())
+    .pipe(z.string().regex(/^[A-Z0-9]{16}$/, "Enter all 16 characters of one recovery code.")),
+});
+export type RecoveryCodeValues = z.input<typeof recoveryCodeSchema>;
+export type RecoveryCodeOutput = z.output<typeof recoveryCodeSchema>;

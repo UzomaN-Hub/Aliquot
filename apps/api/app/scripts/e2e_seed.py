@@ -7,7 +7,10 @@ Same as dev_db (migrate, role passwords, Tavnit Labs) plus, per browser:
   so the team test can sign in directly;
 - an "account" admin, also with a known secret, for My account (e2e/console-account.spec.ts).
   Re-running signs out its old sessions and cancels its unused recovery codes, since the
-  test changes its password, codes and phone.
+  test changes its password, codes and phone;
+- a Tavnit Labs Manager with no 2FA (e2e/lab-two-step.spec.ts), so each browser sets up
+  two-step sign-in, saves recovery codes and signs in with one. Re-running turns it off
+  again, signs out its sessions and cancels its codes.
 Fictional data; refuses to run outside ENVIRONMENT=local.
 """
 
@@ -17,7 +20,13 @@ from app.core.config import get_settings
 from app.core.ids import uuid7
 from app.core.platform_security import encrypt_secret
 from app.core.security import hash_password
-from app.scripts.dev_db import migrate, seed_working_lab, set_app_role_password
+from app.scripts.dev_db import (
+    LAB_SLUG,
+    STAFF_PASSWORD,
+    migrate,
+    seed_working_lab,
+    set_app_role_password,
+)
 
 BROWSERS = ("chromium", "firefox", "webkit")
 E2E_ADMIN_PASSWORD = "e2e-admin-password-2026"  # noqa: S105  # fictional, test-only
@@ -37,6 +46,7 @@ def main() -> None:
     migrate()
     engine = create_engine(settings.migration_database_url)
     password_hash = hash_password(E2E_ADMIN_PASSWORD)
+    staff_hash = hash_password(STAFF_PASSWORD)
     with engine.begin() as connection:
         set_app_role_password(connection, settings.database_url)
         set_app_role_password(connection, settings.platform_database_url)
@@ -75,8 +85,9 @@ def main() -> None:
                 },
             )
             _seed_account_admin(connection, browser, password_hash)
+            _seed_lab_manager(connection, browser, staff_hash)
     engine.dispose()
-    print("E2E database ready: Tavnit Labs + three console admins per browser.")
+    print("E2E database ready: Tavnit Labs + three console admins and a Manager per browser.")
 
 
 def _seed_account_admin(connection: Connection, browser: str, password_hash: str) -> None:
@@ -115,6 +126,42 @@ def _seed_account_admin(connection: Connection, browser: str, password_hash: str
         ),
         params,
     )
+
+
+def _seed_lab_manager(connection: Connection, browser: str, password_hash: str) -> None:
+    """A Tavnit Manager back at the start: password set, two-step sign-in off, no live
+    sessions or recovery codes. Runs as the owner, so RLS doesn't apply here."""
+    params = {"email": f"e2e-manager-{browser}@tavnit-labs.example", "slug": LAB_SLUG}
+    connection.execute(
+        text(
+            "INSERT INTO users (id, lab_id, full_name, email, password_hash, status) "
+            "SELECT :id, id, :name, :email, :hash, 'active' FROM labs WHERE slug = :slug "
+            "ON CONFLICT (lab_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash, "
+            "status = 'active', totp_secret_enc = NULL, totp_last_step = NULL, "
+            "totp_failed_attempts = 0, totp_locked_until = NULL"
+        ),
+        params | {"id": uuid7(), "name": f"E2E Manager {browser.title()}", "hash": password_hash},
+    )
+    connection.execute(
+        text(
+            "INSERT INTO user_roles (lab_id, user_id, role) "
+            "SELECT lab_id, id, 'manager' FROM users WHERE email = :email "
+            "AND lab_id = (SELECT id FROM labs WHERE slug = :slug) ON CONFLICT DO NOTHING"
+        ),
+        params,
+    )
+    for table, still_live in (
+        ("sessions", "revoked_at IS NULL"),
+        ("recovery_codes", "used_at IS NULL AND revoked_at IS NULL"),
+    ):
+        connection.execute(
+            text(
+                f"UPDATE {table} SET revoked_at = now() WHERE {still_live} "  # noqa: S608  # fixed names
+                "AND user_id = (SELECT u.id FROM users u JOIN labs l ON l.id = u.lab_id "
+                "WHERE l.slug = :slug AND u.email = :email)"
+            ),
+            params,
+        )
 
 
 if __name__ == "__main__":

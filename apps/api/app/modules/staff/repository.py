@@ -73,3 +73,13 @@ async def activate_with_password(session: AsyncSession, user_id: UUID, password_
         .where(User.id == user_id)
         .values(password_hash=password_hash, status=UserStatus.ACTIVE)
     )
+
+
+async def lock_user(session: AsyncSession, user_id: UUID) -> User | None:
+    """The row, locked until commit: two code checks for one person run one at a time,
+    so the try counter and the used time step can't race."""
+    return await session.scalar(select(User).where(User.id == user_id).with_for_update())
+
+
+async def update_user(session: AsyncSession, user_id: UUID, values: dict[str, object]) -> None:
+    await session.execute(update(User).where(User.id == user_id).values(**values))
