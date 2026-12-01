@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import AccessClaims, decode_access_token
 from app.modules.auth.service import ClientInfo, require_live_session
+from app.modules.staff.service import Role
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -33,6 +34,17 @@ async def current_claims(
 
 
 CurrentUser = Annotated[AccessClaims, Depends(current_claims)]
+
+
+async def manager_only(claims: CurrentUser) -> AccessClaims:
+    """Routes only a lab Manager may use (ROLES.md "Manage staff, catalogue…").
+    The token's roles are current: changing someone's roles ends their sessions."""
+    if Role.MANAGER not in claims.roles:
+        raise AppError(403, "not_allowed", "Only a lab Manager can do this.")
+    return claims
+
+
+ManagerOnly = Annotated[AccessClaims, Depends(manager_only)]
 
 
 async def require_csrf_header(
