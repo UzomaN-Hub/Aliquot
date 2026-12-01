@@ -34,6 +34,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **users** — id, lab_id, full_name, email (unique per lab), phone, password_hash, status (`invited`/`active`/`deactivated`), totp_secret_enc, totp_required, totp_last_step, totp_failed_attempts, totp_locked_until, last_login_at
 - **user_roles** — lab_id, user_id, role (`manager`/`chief_scientist`/`lab_scientist`/`front_desk`)
 - **user_sections** — lab_id, user_id, section
+- **idempotency_keys** — lab_id, user_id, key, request_hash, response_status, response_body (jsonb), created_at *(PK lab_id + user_id + key; one finished write per key; decision 027)*
 - **recovery_codes** — id, lab_id, user_id, code_hash (SHA-256, unique), created_at, used_at, revoked_at *(single use; partial index on usable codes; decision 024)*
 - **sessions** — id, user_id, family_id, refresh_token_hash, user_agent, ip, expires_at, revoked_at, replaced_by *(reuse of a revoked token → revoke whole family)*
 - **auth_tokens** — id, user_id, purpose (`invite`/`reset`), token_hash, expires_at, used_at

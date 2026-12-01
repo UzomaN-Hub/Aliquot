@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import uuid7
 from app.modules.audit import repository
-from app.modules.audit.models import ActorType, AuditEntry
+from app.modules.audit.models import ActorType as ActorType  # re-exported for other modules
+from app.modules.audit.models import AuditEntry
 
 
 async def record(

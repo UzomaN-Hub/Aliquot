@@ -39,7 +39,7 @@ from app.core.platform_security import (
 )
 from app.core.security import hash_password, hash_token, new_refresh_token, verify_password
 from app.modules.audit import service as audit
-from app.modules.audit.models import ActorType
+from app.modules.audit.service import ActorType
 from app.modules.auth import service as auth
 from app.modules.auth.service import ClientInfo
 from app.modules.platform import repository

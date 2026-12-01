@@ -144,6 +144,11 @@ jobs:
       - name: Type check (mypy strict)
         run: uv run mypy .
 
+      # Modules talk through services only, never another module's repository or
+      # models (ARCHITECTURE.md §2, decision 027). Rules live in pyproject.toml.
+      - name: Module boundaries (import-linter)
+        run: uv run lint-imports
+
       # Every migration must apply, roll back and apply again (CONVENTIONS.md §7).
       - name: Migrations up, down, up
         run: |
