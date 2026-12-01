@@ -165,3 +165,9 @@ async def record_two_step_success(
 async def update_password_hash(session: AsyncSession, user_id: UUID, password_hash: str) -> None:
     """A stronger hash of the same password, made when the hashing cost was raised."""
     await repository.update_user(session, user_id, {"password_hash": password_hash})
+
+
+async def is_active(session: AsyncSession, user_id: UUID) -> bool:
+    """Deactivated staff stop on their very next request, not when a token runs out."""
+    user = await repository.get_user(session, user_id)
+    return user is not None and user.status is UserStatus.ACTIVE

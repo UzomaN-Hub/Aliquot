@@ -26,6 +26,18 @@ async def get_by_token_hash(session: AsyncSession, token_hash: str) -> AuthSessi
     )
 
 
+async def is_session_live(session: AsyncSession, session_id: UUID, user_id: UUID) -> bool:
+    """Not revoked, and belongs to the person the token names. A primary-key lookup."""
+    found = await session.scalar(
+        select(AuthSession.id).where(
+            AuthSession.id == session_id,
+            AuthSession.user_id == user_id,
+            AuthSession.revoked_at.is_(None),
+        )
+    )
+    return found is not None
+
+
 async def revoke_family(session: AsyncSession, family_id: UUID, at: datetime) -> None:
     await session.execute(
         update(AuthSession)
