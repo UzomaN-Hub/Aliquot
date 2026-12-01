@@ -131,7 +131,7 @@ Every query used by a screen is checked with `EXPLAIN ANALYZE` against the 1M-ro
   - **One tab refreshes the token at a time** (Web Locks API), then shares the new access token with the others. Without this, several tabs refreshing together would trip refresh-token reuse detection and log everyone out.
 - Sign-out also revokes the refresh token on the server, so a tab that missed the broadcast fails on its next request.
 - "Sign out of all devices" in My account revokes every session for that user.
-- Login rate limit: 5 attempts per 15 min per email + IP; lockout notice by email.
+- Login rate limit: 5 wrong passwords per 10 min per email + IP, and 20 per IP across emails (decision 026). Counted in Redis before the database is touched; if Redis is down, counted from the audit log instead. The visitor IP is trusted only when the web proxy sends it with the shared `PROXY_SECRET`. Lockout notice by email once email exists.
 
 **Authorisation**
 - Role checks (RBAC) plus section checks on every route, as FastAPI dependencies; one test per permission in ROLES.md.

@@ -97,3 +97,15 @@ def client() -> Iterator[TestClient]:
     )
     with TestClient(app, backend_options=options) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def _rate_limits_in_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test starts with no Redis and no proxy secret, whatever .env says, so
+    sign-in limits are counted in the database unless a test opts into Redis."""
+    from app.core import rate_limit
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "redis_url", None)
+    monkeypatch.setattr(get_settings(), "proxy_secret", None)
+    rate_limit.reset_for_tests()

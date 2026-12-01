@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     refresh_token_days: int = 7
     session_idle_hours: int = 8
 
+    # Sign-in rate limits (decision 026). Without Redis, the limits are counted in the
+    # database instead, so they never switch off.
+    redis_url: str | None = None
+    # Shared with the web proxy: the API trusts the visitor IP the proxy forwards only
+    # when this matches. Unset locally and in CI (the direct connection is used).
+    proxy_secret: SecretStr | None = None
+
     # Set by Render on every deploy; /health reports it so the deploy workflow can
     # tell when the new version is live. The repo is public, so this reveals nothing.
     git_commit: str | None = Field(default=None, validation_alias="RENDER_GIT_COMMIT")
