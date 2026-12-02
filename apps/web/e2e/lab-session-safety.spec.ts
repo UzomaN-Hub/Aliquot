@@ -1,0 +1,53 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Shared lab computers (decision 030): a copied link carries no session, signing out
+ * in one tab signs out every tab, and 15 quiet minutes sign out. Blessing is Tavnit's
+ * seeded Front Desk (no 2FA for her role).
+ */
+const DESK = { email: "blessing@tavnit-labs.example", password: "tavnit-dev-2026" };
+
+async function signIn(page: Page) {
+  await page.goto("/l/tavnit/sign-in");
+  await page.getByLabel("Email").fill(DESK.email);
+  await page.getByLabel("Password", { exact: true }).fill(DESK.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/l\/tavnit$/);
+}
+
+test("a copied link opens nothing in another browser", async ({ page, browser }) => {
+  await signIn(page);
+  const elsewhere = await browser.newContext(); // another browser: no shared cookies
+  const other = await elsewhere.newPage();
+  await other.goto(page.url());
+  await expect(other).toHaveURL(/\/l\/tavnit\/sign-in$/);
+  await elsewhere.close();
+});
+
+test("signing out in one tab signs out every tab", async ({ page, context }) => {
+  await signIn(page);
+  const second = await context.newPage(); // same browser: shares the session
+  await second.goto("/l/tavnit/patients");
+  await expect(second.getByRole("heading", { name: "Patients" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/l\/tavnit\/sign-in$/);
+
+  // The other tab leaves at once: nothing stays on screen for the next person.
+  await expect(second).toHaveURL(/\/l\/tavnit\/sign-in\?signed_out=elsewhere$/);
+  await expect(second.getByText("You were signed out in another tab.")).toBeVisible();
+});
+
+test("fifteen quiet minutes sign out, with the reason", async ({ page }) => {
+  await signIn(page);
+  // Wait until the app's idle clock is running (it starts with "now" when it loads),
+  // then fast-forward it: the last action was 16 minutes ago.
+  const key = "aliquot-activity:lab:tavnit";
+  await expect.poll(() => page.evaluate((k) => window.localStorage.getItem(k), key)).not.toBeNull();
+  await page.evaluate(() =>
+    window.localStorage.setItem("aliquot-activity:lab:tavnit", String(Date.now() - 16 * 60_000)),
+  );
+  await expect(page).toHaveURL(/\/l\/tavnit\/sign-in\?signed_out=idle$/, { timeout: 10_000 });
+  await expect(page.getByText(/signed out after 15 minutes without activity/)).toBeVisible();
+});

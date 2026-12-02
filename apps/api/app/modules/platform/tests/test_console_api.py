@@ -271,3 +271,26 @@ def test_invite_link_only_works_on_its_own_lab(client: TestClient, db: Connectio
     token = invite["invite_url"].split("#token=")[1]
     response = client.post("/v1/auth/link", json={"lab": "other", "token": token})
     assert response.json()["code"] == "link_invalid"
+
+
+# ── Shared computers: 15 idle minutes, browser close (decision 030) ───────
+def test_console_sessions_end_after_fifteen_idle_minutes(
+    client: TestClient, db: Connection
+) -> None:
+    headers = _token(client, db)
+    assert client.get("/v1/platform/labs", headers=headers).status_code == 200
+    db.execute(text("UPDATE platform_sessions SET last_used_at = now() - interval '16 minutes'"))
+    response = client.get("/v1/platform/labs", headers=headers)
+    assert response.json()["code"] == "session_ended"
+    live = "SELECT count(*) FROM platform_sessions WHERE revoked_at IS NULL"
+    assert db.execute(text(live)).scalar() == 0
+
+
+def test_the_console_cookie_dies_with_the_browser(client: TestClient, db: Connection) -> None:
+    make_admin(db, totp_secret=SECRET)
+    challenge = _sign_in(client)["challenge"]
+    response = client.post(
+        "/v1/platform/auth/verify", json={"challenge": challenge, "code": pyotp.TOTP(SECRET).now()}
+    )
+    cookie = response.headers["set-cookie"].lower()
+    assert "max-age" not in cookie and "expires" not in cookie

@@ -26,16 +26,23 @@ async def get_by_token_hash(session: AsyncSession, token_hash: str) -> AuthSessi
     )
 
 
-async def is_session_live(session: AsyncSession, session_id: UUID, user_id: UUID) -> bool:
+async def get_live_session(
+    session: AsyncSession, session_id: UUID, user_id: UUID
+) -> AuthSession | None:
     """Not revoked, and belongs to the person the token names. A primary-key lookup."""
-    found = await session.scalar(
-        select(AuthSession.id).where(
+    return await session.scalar(
+        select(AuthSession).where(
             AuthSession.id == session_id,
             AuthSession.user_id == user_id,
             AuthSession.revoked_at.is_(None),
         )
     )
-    return found is not None
+
+
+async def touch_session(session: AsyncSession, session_id: UUID, at: datetime) -> None:
+    await session.execute(
+        update(AuthSession).where(AuthSession.id == session_id).values(last_used_at=at)
+    )
 
 
 async def revoke_family(session: AsyncSession, family_id: UUID, at: datetime) -> None:

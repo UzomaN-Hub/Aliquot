@@ -1,6 +1,5 @@
 """Platform console API (/v1/platform). Super-admins only; tenant records only."""
 
-from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -57,11 +56,10 @@ def _cookie_name() -> str:
 def _with_cookie(
     signed_in: service.PlatformSignedIn, response: Response
 ) -> PlatformSessionResponse:
-    max_age = int((signed_in.refresh_expires_at - datetime.now(UTC)).total_seconds())
+    # A browser-session cookie: closing the browser signs out (decision 030).
     response.set_cookie(
         _cookie_name(),
         signed_in.refresh_token,
-        max_age=max(max_age, 0),
         path=COOKIE_PATH,
         secure=_secure(),
         httponly=True,

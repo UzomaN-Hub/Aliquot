@@ -1,16 +1,18 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { AuthLead, AuthNote, AuthTitle, SoonLink } from "@/components/patterns/auth-frame";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { PasswordInput } from "@/components/ui/password-input";
 import { toApiError } from "@/lib/api/client";
+import { announce } from "@/lib/auth/session-sync";
 import { useConsoleSession } from "@/stores/console-session";
 
 import { startSignIn, verifyCode, verifyRecoveryCode } from "../api";
@@ -81,6 +83,11 @@ function PasswordStep({ onNext }: { onNext: (step: SignInStep) => void }) {
 
   return (
     <>
+      {/* Reads the address, which only exists in the browser: the rest of the page
+          can still be prerendered (Cache Components). */}
+      <Suspense fallback={null}>
+        <SignedOutNotice />
+      </Suspense>
       <AuthTitle lead="Platform" accent="console" />
       <AuthLead>For the people who run the platform.</AuthLead>
       <form
@@ -158,6 +165,7 @@ function CodeStep({
     try {
       const session = await verifyCode(step.challenge, values.code.replace(/\s/g, ""));
       setSession(session);
+      announce("console", { type: "signed-in", userId: session.admin.id });
       setRedirecting(true);
       router.replace("/console");
     } catch (error) {
@@ -278,7 +286,9 @@ function RecoveryStep({
   async function onSubmit(values: RecoveryCodeOutput) {
     setFormError(null);
     try {
-      setSession(await verifyRecoveryCode(challenge, values.recovery_code));
+      const session = await verifyRecoveryCode(challenge, values.recovery_code);
+      setSession(session);
+      announce("console", { type: "signed-in", userId: session.admin.id });
       setRedirecting(true);
       // Straight to My account: the phone may be gone, and that's where it's fixed.
       router.replace("/console/account");
@@ -335,5 +345,18 @@ function RecoveryStep({
         </div>
       </form>
     </>
+  );
+}
+
+/** Why they're back at sign-in, when it wasn't their own click (decision 030). */
+function SignedOutNotice() {
+  const reason = useSearchParams().get("signed_out");
+  if (reason !== "idle" && reason !== "elsewhere") return null;
+  return (
+    <Banner severity="info" className="mb-8">
+      {reason === "idle"
+        ? "You were signed out after 15 minutes without activity."
+        : "You were signed out in another tab."}
+    </Banner>
   );
 }

@@ -262,3 +262,43 @@ def test_a_token_is_tied_to_the_person_its_session_belongs_to(
     )
     response = client.get("/v1/auth/me", headers={"Authorization": f"Bearer {forged}"})
     assert response.json()["code"] == "session_ended"
+
+
+# ── Shared computers: 15 idle minutes, browser close (decision 030) ───────
+def test_fifteen_idle_minutes_end_the_session_refresh_included(
+    client: TestClient, db: Connection, lab: UUID
+) -> None:
+    signed_in = _sign_in(client)
+    me = {"Authorization": f"Bearer {signed_in.json()['access_token']}"}
+    db.execute(text("UPDATE sessions SET last_used_at = now() - interval '16 minutes'"))
+
+    response = client.get("/v1/auth/me", headers=me)
+
+    assert response.json()["code"] == "session_ended"
+    # The refresh cookie can't bring it back either.
+    assert _refresh(client, signed_in.cookies[COOKIE]).status_code == 401
+
+
+def test_working_keeps_the_session_alive(client: TestClient, db: Connection, lab: UUID) -> None:
+    me = {"Authorization": f"Bearer {_sign_in(client).json()['access_token']}"}
+    db.execute(text("UPDATE sessions SET last_used_at = now() - interval '14 minutes'"))
+
+    assert client.get("/v1/auth/me", headers=me).status_code == 200
+
+    idle = db.execute(text("SELECT now() - last_used_at FROM sessions")).scalar_one()
+    assert idle < timedelta(seconds=5)  # the request counted as activity
+
+
+def test_activity_is_written_at_most_once_a_minute(
+    client: TestClient, db: Connection, lab: UUID
+) -> None:
+    me = {"Authorization": f"Bearer {_sign_in(client).json()['access_token']}"}
+    db.execute(text("UPDATE sessions SET last_used_at = now() - interval '30 seconds'"))
+    before = db.execute(text("SELECT last_used_at FROM sessions")).scalar()
+    client.get("/v1/auth/me", headers=me)
+    assert db.execute(text("SELECT last_used_at FROM sessions")).scalar() == before
+
+
+def test_the_refresh_cookie_dies_with_the_browser(client: TestClient, lab: UUID) -> None:
+    cookie = _sign_in(client).headers["set-cookie"].lower()
+    assert "max-age" not in cookie and "expires" not in cookie

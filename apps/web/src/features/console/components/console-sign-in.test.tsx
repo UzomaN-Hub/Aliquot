@@ -8,7 +8,10 @@ import { useConsoleSession } from "@/stores/console-session";
 import { ConsoleSignIn } from "./console-sign-in";
 
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace }),
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (status: number, body: unknown) =>

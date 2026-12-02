@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ApiError, apiRequest } from "@/lib/api/client";
+import { announce } from "@/lib/auth/session-sync";
 import { useSessionStore, type Session } from "@/stores/session";
 
 import {
@@ -148,7 +149,8 @@ export async function withLabToken<T>(
     if (session) store.setSession(session);
   }
   if (!session) {
-    store.clearSession();
+    store.endSession("ended");
+    announce(`lab:${lab}`, { type: "signed-out", reason: "ended" });
     throw new ApiError(401, "session_ended", "Your session has ended. Sign in again.");
   }
   try {
@@ -159,10 +161,16 @@ export async function withLabToken<T>(
     }
     const fresh = await refreshSession(lab);
     if (!fresh) {
-      store.clearSession();
+      store.endSession("ended");
+      announce(`lab:${lab}`, { type: "signed-out", reason: "ended" });
       throw error;
     }
     store.setSession(fresh);
     return call(fresh.accessToken);
   }
 }
+
+/** While someone is working, tell the server so 15 quiet minutes are measured from
+ *  their last action, not their last save (decision 030). */
+export const pingSession = (lab: string) =>
+  withLabToken(lab, (token) => apiRequest("/auth/me", null, { accessToken: token }));

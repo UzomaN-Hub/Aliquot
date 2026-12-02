@@ -5,14 +5,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { AppMenu } from "@/components/patterns/app-menu";
+import { IdleWarning } from "@/components/patterns/idle-warning";
 import { PageEnter } from "@/components/patterns/page-enter";
 import { TopBar } from "@/components/patterns/top-bar";
 import { Wordmark } from "@/components/patterns/wordmark";
 import { Button } from "@/components/ui/button";
+import { announce, openAuthChannel, type SignOutReason } from "@/lib/auth/session-sync";
+import { useIdleTimeout } from "@/lib/auth/use-idle-timeout";
 import { firstName } from "@/lib/format/labels";
 import { useConsoleSession } from "@/stores/console-session";
 
-import { refreshConsole, signOutConsole } from "../api";
+import { pingConsole, refreshConsole, signOutConsole } from "../api";
 
 /**
  * Everything behind console sign-in: restore the session from the cookie (one tab at
@@ -38,6 +41,29 @@ export function ConsoleShell({
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
+  const adminId = session?.admin.id;
+
+  // Another console tab signed out, timed out or signed in as someone else (decision 030).
+  useEffect(() => {
+    const channel = openAuthChannel("console", (message) => {
+      if (message.type === "signed-in") {
+        if (message.userId !== adminId) window.location.reload();
+        return;
+      }
+      queryClient.clear();
+      clearSession();
+      router.replace(
+        `/console/sign-in?signed_out=${message.reason === "idle" ? "idle" : "elsewhere"}`,
+      );
+    });
+    return channel.close;
+  }, [adminId, queryClient, clearSession, router]);
+
+  const idle = useIdleTimeout({
+    scope: "console",
+    onIdle: () => void signOut("idle"),
+    keepAlive: pingConsole,
+  });
 
   useEffect(() => {
     if (session) return;
@@ -77,7 +103,7 @@ export function ConsoleShell({
   }
   if (!session) return fallback;
 
-  async function signOut() {
+  async function signOut(reason: SignOutReason = "user") {
     setSigningOut(true);
     try {
       await signOutConsole();
@@ -86,7 +112,8 @@ export function ConsoleShell({
     } finally {
       queryClient.clear();
       clearSession();
-      router.replace("/console/sign-in");
+      announce("console", { type: "signed-out", reason });
+      router.replace(`/console/sign-in${reason === "idle" ? "?signed_out=idle" : ""}`);
     }
   }
 
@@ -107,6 +134,7 @@ export function ConsoleShell({
 
   return (
     <QueryClientProvider client={queryClient}>
+      <IdleWarning secondsLeft={idle.secondsLeft} onStay={idle.stay} />
       <div className="min-h-dvh">
         <TopBar
           home="/console"
@@ -133,7 +161,7 @@ export function ConsoleShell({
                 email={session.admin.email}
                 detail={`Super-admin · ${platformName}`}
                 destinations={destinations}
-                onSignOut={() => void signOut()}
+                onSignOut={() => void signOut("user")}
                 signingOut={signingOut}
               />
             </>

@@ -566,8 +566,14 @@ async def verify_recovery(
     return outcome
 
 
+# Activity is written at most once a minute: a busy screen makes many requests, and
+# a minute's slack on a 15-minute limit doesn't matter.
+ACTIVITY_RECORD_EVERY = timedelta(minutes=1)
+
+
 def _expired(row: AuthSession, now: datetime) -> bool:
-    idle_limit = timedelta(hours=get_settings().session_idle_hours)
+    """Past the 7-day cap, or idle longer than the limit (15 minutes, decision 030)."""
+    idle_limit = timedelta(minutes=get_settings().session_idle_minutes)
     return now >= row.expires_at or now - row.last_used_at > idle_limit
 
 
@@ -653,13 +659,23 @@ async def require_live_session(claims: AccessClaims) -> None:
     """Every signed-in request passes through here (decision 025). A token is honoured
     only while its session is live, its person is active and its lab is active, so
     signing someone out, deactivating them or suspending the lab takes effect on the
-    very next request, not when the 15-minute token runs out."""
+    very next request, not when the 15-minute token runs out. It also enforces the idle
+    limit on every request, and records activity so working never counts as idle."""
+    now = datetime.now(UTC)
     async with lab_transaction(claims.lab_id) as session:
+        row = await repository.get_live_session(session, claims.session_id, claims.user_id)
+        if row is not None and _expired(row, now):
+            # Idle too long (decision 030): end the whole device session, so the
+            # refresh cookie can't bring it back either.
+            await repository.revoke_family(session, row.family_id, now)
+            row = None
         live = (
-            await repository.is_session_live(session, claims.session_id, claims.user_id)
+            row is not None
             and await staff.is_active(session, claims.user_id)
             and await tenants.is_lab_active(session, claims.lab_id)
         )
+        if live and row is not None and now - row.last_used_at > ACTIVITY_RECORD_EVERY:
+            await repository.touch_session(session, row.id, now)
     if not live:
         raise session_ended()
 
