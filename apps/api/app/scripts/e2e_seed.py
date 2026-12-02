@@ -8,8 +8,8 @@ Same as dev_db (migrate, role passwords, Tavnit Labs) plus, per browser:
 - an "account" admin, also with a known secret, for My account (e2e/console-account.spec.ts).
   Re-running signs out its old sessions and cancels its unused recovery codes, since the
   test changes its password, codes and phone;
-- a Tavnit Labs Manager with 2FA on and a known secret (e2e/lab-staff.spec.ts), who
-  invites, edits and deactivates staff;
+- two Tavnit Labs Managers with 2FA on and a known secret, one each for
+  e2e/lab-staff.spec.ts and e2e/lab-catalogue.spec.ts (sharing one would reuse codes);
 - a Tavnit Labs Manager with no 2FA (e2e/lab-two-step.spec.ts), so each browser sets up
   two-step sign-in, saves recovery codes and signs in with one. Re-running turns it off
   again, signs out its sessions and cancels its codes.
@@ -90,13 +90,16 @@ def main() -> None:
             )
             _seed_account_admin(connection, browser, password_hash)
             _seed_lab_manager(connection, browser, staff_hash)
-            _seed_lab_manager(
-                connection,
-                browser,
-                staff_hash,
-                prefix="e2e-staff-manager",
-                totp_secret=E2E_STAFF_TOTP_SECRET,
-            )
+            # One Manager per spec: two specs signing in as the same person within one
+            # 30-second step would reuse a 2FA code, which the app rightly refuses.
+            for prefix in ("e2e-staff-manager", "e2e-catalogue-manager"):
+                _seed_lab_manager(
+                    connection,
+                    browser,
+                    staff_hash,
+                    prefix=prefix,
+                    totp_secret=E2E_STAFF_TOTP_SECRET,
+                )
     engine.dispose()
     print("E2E database ready: Tavnit Labs + three console admins and a Manager per browser.")
 

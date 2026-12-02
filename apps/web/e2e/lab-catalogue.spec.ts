@@ -18,7 +18,7 @@ test("Manager sets up the catalogue: defaults, a price, a children's range", asy
   await page.goto("/l/tavnit/sign-in");
   await page
     .getByLabel("Email")
-    .fill(`e2e-staff-manager-${testInfo.project.name}@tavnit-labs.example`);
+    .fill(`e2e-catalogue-manager-${testInfo.project.name}@tavnit-labs.example`);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("6-digit code").fill(totp(SECRET));
