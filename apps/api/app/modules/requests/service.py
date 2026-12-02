@@ -5,6 +5,7 @@ everyone signed in can read one (scientists need the clinical details). Prices a
 copied onto the request when it's made. Every change is audited and idempotent.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -35,7 +36,7 @@ from app.modules.requests.schemas import (
     RequestOut,
 )
 from app.modules.samples import service as samples
-from app.modules.samples.service import SampleItem
+from app.modules.samples.service import SampleItem, SampleStatus
 from app.modules.tenants import service as tenants
 
 if TYPE_CHECKING:
@@ -77,12 +78,15 @@ async def _out(session: AsyncSession, request: LabRequest) -> RequestOut:
         ],
         containers=[
             ContainerOut(
+                id=c.id,
                 barcode=c.barcode,
                 section=c.section,
                 specimen_name=c.specimen_name,
                 container=c.container,
                 status=c.status.value,
                 tests=c.tests,
+                collected_at=c.collected_at,
+                rejection_reason=c.rejection_reason,
             )
             for c in containers
         ],
@@ -303,6 +307,34 @@ async def allow_pay_later(
         return await idempotency.run_once(session, claims, key, fingerprint, action)
 
 
+# ── For samples (decision 035) ───────────────────────────────────────────
+@dataclass(frozen=True)
+class BenchRequestInfo:
+    id: UUID
+    lab_no: str
+    priority: str
+    created_at: datetime
+    clinical_details: str | None
+    patient_id: UUID
+    payment_settled: bool
+
+
+async def for_bench(session: AsyncSession, request_id: UUID) -> BenchRequestInfo:
+    """What reception shows about a sample's request, inside the caller's transaction."""
+    request = await repository.get(session, request_id)
+    if request is None:
+        raise request_not_found()
+    return BenchRequestInfo(
+        id=request.id,
+        lab_no=request.lab_no,
+        priority=request.priority.value,
+        created_at=request.created_at,
+        clinical_details=request.clinical_details,
+        patient_id=request.patient_id,
+        payment_settled=request.payment_status is not PaymentStatus.AWAITING,
+    )
+
+
 # ── Labels (FLOWS §3.4, decision 033) ────────────────────────────────────
 def not_paid() -> AppError:
     return AppError(
@@ -341,6 +373,7 @@ async def labels(claims: AccessClaims, request_id: UUID) -> LabelsOut:
                 tests=c.tests,
             )
             for c in containers
+            if c.status is not SampleStatus.REJECTED  # its recollection gets the label
         ],
     )
 

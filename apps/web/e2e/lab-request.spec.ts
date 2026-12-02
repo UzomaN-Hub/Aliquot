@@ -10,6 +10,7 @@ import { totp } from "./support/totp";
 const PASSWORD = "tavnit-dev-2026"; // fictional, from dev_db.py
 const SECRET = "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"; // E2E_STAFF_TOTP_SECRET in e2e_seed.py
 const DESK = "blessing@tavnit-labs.example";
+const SCIENTIST = "chidinma@tavnit-labs.example"; // Chemical Pathology, from dev_db.py
 
 async function priceFbs(browser: Browser, project: string) {
   const context = await browser.newContext();
@@ -98,6 +99,31 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.getByRole("button", { name: "Print labels" }).click();
   await expect(page.getByRole("button", { name: "Print labels" })).toBeEnabled();
   await page.getByRole("link", { name: "← Request" }).click();
+
+  // ── Collected at the desk, then received at the bench (decision 035) ────
+  const tube = page.getByRole("listitem", { name: `Container ${number}-CP1` });
+  await tube.getByRole("button", { name: "Mark collected" }).click();
+  await expect(tube.getByText(/^Collected /)).toBeVisible();
+
+  const bench = await browser.newContext();
+  const scientist = await bench.newPage();
+  await scientist.goto("/l/tavnit/sign-in");
+  await scientist.getByLabel("Email").fill(SCIENTIST);
+  await scientist.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await scientist.getByRole("button", { name: "Sign in" }).click();
+  await scientist.getByRole("link", { name: "Reception", exact: true }).click();
+  // A USB scanner types the barcode and presses Enter.
+  await scientist.getByLabel("Barcode").fill(`${number}-CP1`);
+  await scientist.getByLabel("Barcode").press("Enter");
+  const found = scientist.getByRole("region", { name: `Sample ${number}-CP1` });
+  await expect(found).toContainText(`OKONKWO, Emeka${run}`);
+  await scientist.getByRole("button", { name: "Receive sample" }).click();
+  await expect(scientist.getByText(new RegExp(`^Received ${number}-CP1, due`))).toBeVisible();
+  await expect(scientist.getByLabel("Barcode")).toBeFocused();
+  await bench.close();
+
+  await page.reload();
+  await expect(tube).toContainText("Received");
 
   // ── The patient's history shows it, paid ────────────────────────────────
   await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();

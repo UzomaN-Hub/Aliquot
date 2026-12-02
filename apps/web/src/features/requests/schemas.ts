@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { sampleStatus } from "@/features/samples/schemas";
+
 const section = z.enum(["chem_path", "haematology", "microbiology"]);
 
 export const doctorSchema = z.object({
@@ -36,12 +38,15 @@ export const requestSchema = z.object({
   ),
   containers: z.array(
     z.object({
+      id: z.uuid(),
       barcode: z.string(),
       section,
       specimen_name: z.string(),
       container: z.string(),
-      status: z.string(),
+      status: sampleStatus,
       tests: z.array(z.string()),
+      collected_at: z.string().nullable(),
+      rejection_reason: z.string().nullable(),
     }),
   ),
 });

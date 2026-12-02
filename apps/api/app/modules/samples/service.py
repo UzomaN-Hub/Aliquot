@@ -1,18 +1,43 @@
 """Samples (FLOWS §3.4, decision 033): the containers a request needs.
 
-Called by requests inside its own transaction. Collection, reception and the bench
-state machine come in Stage 6; here a sample is born "awaiting collection".
+Containers are made by requests inside its own transaction. Then each moves along
+its life (decision 035): Front Desk marks it collected, the section's scientists
+receive it or reject it; a rejection brings a recollection on the same request.
 """
 
+import re
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import lab_transaction
 from app.core.enums import Section
+from app.core.errors import AppError
 from app.core.ids import uuid7
+from app.core.security import AccessClaims
+from app.modules.audit import service as audit
+from app.modules.audit.service import ActorType
+from app.modules.catalogue import service as catalogue
+from app.modules.idempotency import service as idempotency
+from app.modules.idempotency.service import request_hash
+from app.modules.patients import service as patients
 from app.modules.samples import repository
-from app.modules.samples.models import Sample, SampleStatus, SampleTest
+from app.modules.samples.models import Sample, SampleTest
+from app.modules.samples.models import SampleStatus as SampleStatus
+from app.modules.samples.reasons import RejectionReason
+from app.modules.samples.schemas import (
+    BenchPatient,
+    BenchRequest,
+    CollectRequest,
+    RejectRequest,
+    SampleOut,
+)
+
+if TYPE_CHECKING:
+    from app.modules.auth.service import ClientInfo
 
 # Two letters per section on the barcode: CP1 is the first chem path container.
 SECTION_CODES: dict[Section, str] = {
@@ -43,6 +68,8 @@ class Container:
     container: str
     status: SampleStatus
     tests: list[str]
+    collected_at: datetime | None = None
+    rejection_reason: str | None = None
 
 
 def group(items: list[SampleItem]) -> list[list[SampleItem]]:
@@ -128,8 +155,314 @@ async def for_requests(
                 container=s.container,
                 status=s.status,
                 tests=codes[s.id],
+                collected_at=s.collected_at,
+                rejection_reason=s.rejection_reason,
             )
             for s in rows
         ]
         for rid, rows in samples.items()
     }
+
+
+# ── A sample's life (FLOWS §3.5, §4.1, decision 035) ─────────────────────
+# Each action is allowed only from certain statuses: one table, read by one function.
+type SampleAction = Literal["collect", "receive", "reject"]
+
+SAMPLE_ACTIONS: dict[SampleAction, tuple[frozenset[SampleStatus], SampleStatus]] = {
+    "collect": (frozenset({SampleStatus.AWAITING_COLLECTION}), SampleStatus.COLLECTED),
+    "receive": (frozenset({SampleStatus.COLLECTED}), SampleStatus.RECEIVED),
+    # Unfit at the door, or found after spinning (haemolysed): always before results.
+    "reject": (frozenset({SampleStatus.COLLECTED, SampleStatus.RECEIVED}), SampleStatus.REJECTED),
+}
+
+_WHY_NOT: dict[SampleStatus, str] = {
+    SampleStatus.AWAITING_COLLECTION: "Front Desk hasn't marked this sample collected yet.",
+    SampleStatus.COLLECTED: "This sample was already marked collected.",
+    SampleStatus.RECEIVED: "This sample was already received.",
+    SampleStatus.REJECTED: "This sample was rejected. Its recollection has a new barcode.",
+    SampleStatus.IN_PROGRESS: "Results are already being entered for this sample.",
+    SampleStatus.RESULTED: "This sample already has results.",
+    SampleStatus.RELEASED: "This sample's results are already released.",
+}
+
+SECTION_NAMES: dict[Section, str] = {
+    Section.CHEM_PATH: "Chemical Pathology",
+    Section.HAEMATOLOGY: "Haematology",
+    Section.MICROBIOLOGY: "Medical Microbiology",
+}
+
+_BARCODE = re.compile(r"^[0-9]{6}-[0-9]{4}-[A-Z]{2}[0-9]{1,2}$")
+
+
+def sample_not_found() -> AppError:
+    return AppError(404, "sample_not_found", "No sample has that barcode in this lab.")
+
+
+def _move(sample: Sample, action: SampleAction) -> SampleStatus:
+    allowed_from, target = SAMPLE_ACTIONS[action]
+    if sample.status not in allowed_from:
+        raise AppError(409, "wrong_step", _WHY_NOT[sample.status])
+    before = sample.status
+    sample.status = target
+    return before
+
+
+def _check_section(claims: AccessClaims, sample: Sample) -> None:
+    """Only the sample's own section receives or rejects it (ROLES.md)."""
+    if sample.section.value not in claims.sections:
+        raise AppError(
+            403,
+            "not_your_section",
+            f"This sample belongs to {SECTION_NAMES[sample.section]}. Its scientists receive it.",
+        )
+
+
+async def _bench_request(session: AsyncSession, request_id: UUID) -> Any:
+    # requests imports samples to make containers, so asking back is done lazily.
+    from app.modules.requests import service as requests
+
+    return await requests.for_bench(session, request_id)
+
+
+async def _out(session: AsyncSession, sample: Sample) -> SampleOut:
+    request = await _bench_request(session, sample.request_id)
+    patient = await patients.patient_for_label(session, request.patient_id)
+    recollection_of = (
+        await repository.barcode_of(session, sample.recollection_of_id)
+        if sample.recollection_of_id
+        else None
+    )
+    return SampleOut(
+        id=sample.id,
+        barcode=sample.barcode,
+        section=sample.section,
+        specimen_name=sample.specimen_name,
+        container=sample.container,
+        status=sample.status,
+        tests=[t.test_code for t in await repository.tests_of(session, sample.id)],
+        collected_at=sample.collected_at,
+        received_at=sample.received_at,
+        rejected_at=sample.rejected_at,
+        rejection_reason=sample.rejection_reason,
+        due_at=sample.due_at,
+        recollection_of=recollection_of,
+        recollection=await repository.recollection_of(session, sample.id),
+        request=BenchRequest(
+            id=request.id,
+            lab_no=request.lab_no,
+            priority=request.priority,
+            created_at=request.created_at,
+            clinical_details=request.clinical_details,
+        ),
+        patient=BenchPatient(
+            name=f"{patient.surname.upper()}, {patient.other_names}",
+            sex=patient.sex.value,
+            date_of_birth=patient.date_of_birth,
+            dob_estimated=patient.dob_estimated,
+        ),
+    )
+
+
+async def _record(
+    session: AsyncSession,
+    claims: AccessClaims,
+    client: "ClientInfo",
+    sample: Sample,
+    before: SampleStatus,
+    action: str,
+    after: dict[str, Any],
+    note: str | None = None,
+) -> None:
+    """The sample's own timeline and the lab's audit log, in the same transaction."""
+    event = repository.event(claims.lab_id, sample.id, sample.status, claims.user_id)
+    event.from_status = before
+    event.note = note
+    await repository.add_all(session, [event])
+    await audit.record(
+        session,
+        lab_id=claims.lab_id,
+        actor_type=ActorType.USER,
+        actor_id=claims.user_id,
+        action=action,
+        entity="sample",
+        entity_id=sample.id,
+        before={"status": before.value},
+        after={"status": sample.status.value, "barcode": sample.barcode, **after},
+        ip=client.ip,
+    )
+
+
+async def find(claims: AccessClaims, barcode: str) -> SampleOut:
+    """Reception: what a scanned barcode is. Scanners may send lower case or spaces."""
+    code = barcode.strip().upper()
+    if not _BARCODE.match(code):
+        raise sample_not_found()
+    async with lab_transaction(claims.lab_id) as session:
+        sample = await repository.by_barcode(session, code)
+        if sample is None:
+            raise sample_not_found()
+        return await _out(session, sample)
+
+
+async def collect(
+    claims: AccessClaims,
+    sample_id: UUID,
+    body: CollectRequest,
+    key: str | None,
+    client: "ClientInfo",
+) -> SampleOut | dict[str, Any]:
+    """Front Desk took the sample from the patient (FLOWS §3.5): only once the request
+    is paid or allowed pay later, like the labels."""
+
+    async def action() -> SampleOut:
+        sample = await repository.get(session, sample_id, lock=True)
+        if sample is None:
+            raise sample_not_found()
+        request = await _bench_request(session, sample.request_id)
+        if not request.payment_settled:
+            raise AppError(
+                409,
+                "not_paid",
+                "Collect once the request is paid, or once a manager allows pay later.",
+            )
+        now = datetime.now(UTC)
+        collected_at = body.collected_at or now
+        if collected_at > now + timedelta(minutes=2) or collected_at < now - timedelta(days=2):
+            raise AppError(
+                422,
+                "collected_at_invalid",
+                "The collection time must be in the last two days, not in the future.",
+                "collected_at",
+            )
+        before = _move(sample, "collect")
+        sample.collected_at = collected_at
+        sample.collected_by = claims.user_id
+        await session.flush()
+        await _record(
+            session,
+            claims,
+            client,
+            sample,
+            before,
+            "sample.collected",
+            {"collected_at": collected_at.isoformat()},
+        )
+        return await _out(session, sample)
+
+    fingerprint = request_hash(["collect", str(sample_id), body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+async def receive(
+    claims: AccessClaims, sample_id: UUID, key: str | None, client: "ClientInfo"
+) -> SampleOut | dict[str, Any]:
+    """The section has the sample. Its turnaround clock runs from here: due = received +
+    the longest TAT among its tests (decision 035)."""
+
+    async def action() -> SampleOut:
+        sample = await repository.get(session, sample_id, lock=True)
+        if sample is None:
+            raise sample_not_found()
+        _check_section(claims, sample)
+        before = _move(sample, "receive")
+        now = datetime.now(UTC)
+        tests = await repository.tests_of(session, sample.id)
+        tats = await catalogue.tat_minutes(session, [t.test_id for t in tests])
+        sample.received_at = now
+        sample.received_by = claims.user_id
+        sample.due_at = now + timedelta(minutes=max(tats.values(), default=0))
+        await session.flush()
+        await _record(
+            session,
+            claims,
+            client,
+            sample,
+            before,
+            "sample.received",
+            {"due_at": sample.due_at.isoformat()},
+        )
+        return await _out(session, sample)
+
+    fingerprint = request_hash(["receive", str(sample_id)])
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+async def reject(
+    claims: AccessClaims,
+    sample_id: UUID,
+    body: RejectRequest,
+    key: str | None,
+    client: "ClientInfo",
+) -> SampleOut | dict[str, Any]:
+    """Unfit sample: rejected with a reason, and a recollection is made at once on the
+    same request (FLOWS §4.1): a new container with a new barcode for Front Desk."""
+
+    async def action() -> SampleOut:
+        sample = await repository.get(session, sample_id, lock=True)
+        if sample is None:
+            raise sample_not_found()
+        _check_section(claims, sample)
+        note = (body.note or "").strip() or None
+        if body.reason is RejectionReason.OTHER and note is None:
+            raise AppError(422, "note_required", "Say what was wrong with the sample.", "note")
+        before = _move(sample, "reject")
+        sample.rejected_at = datetime.now(UTC)
+        sample.rejected_by = claims.user_id
+        sample.rejection_reason = body.reason.value
+        await session.flush()
+        again = await _recollect(session, claims, sample)
+        await _record(
+            session,
+            claims,
+            client,
+            sample,
+            before,
+            "sample.rejected",
+            {"reason": body.reason.value, "recollection": again.barcode},
+            note=note,
+        )
+        return await _out(session, sample)
+
+    fingerprint = request_hash(["reject", str(sample_id), body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+async def _recollect(session: AsyncSession, claims: AccessClaims, rejected: Sample) -> Sample:
+    """Same container, same tests, the section's next number (CP1 rejected → CP3 when
+    CP2 exists). It starts "awaiting collection"; Front Desk prints its label."""
+    siblings = (await repository.for_requests(session, [rejected.request_id]))[rejected.request_id]
+    lab_no, suffix = rejected.barcode.rsplit("-", 1)
+    code = suffix[:2]
+    used = [int(s.barcode.rsplit("-", 1)[1][2:]) for s in siblings if s.section is rejected.section]
+    again = Sample(
+        id=uuid7(),
+        lab_id=rejected.lab_id,
+        request_id=rejected.request_id,
+        barcode=f"{lab_no}-{code}{max(used) + 1}",
+        section=rejected.section,
+        specimen_type_id=rejected.specimen_type_id,
+        specimen_name=rejected.specimen_name,
+        container=rejected.container,
+        status=SampleStatus.AWAITING_COLLECTION,
+        recollection_of_id=rejected.id,
+    )
+    await repository.add_all(session, [again])
+    tests = await repository.tests_of(session, rejected.id)
+    await repository.add_all(
+        session,
+        [
+            SampleTest(
+                lab_id=again.lab_id, sample_id=again.id, test_id=t.test_id, test_code=t.test_code
+            )
+            for t in tests
+        ],
+    )
+    event = repository.event(
+        claims.lab_id, again.id, SampleStatus.AWAITING_COLLECTION, claims.user_id
+    )
+    event.note = f"Recollection of {rejected.barcode}"
+    await repository.add_all(session, [event])
+    return again

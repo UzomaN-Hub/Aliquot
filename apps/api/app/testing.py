@@ -101,7 +101,11 @@ def make_admin(
 
 
 def session_headers(
-    db: Connection, lab_id: UUID, user_id: UUID, roles: tuple[str, ...]
+    db: Connection,
+    lab_id: UUID,
+    user_id: UUID,
+    roles: tuple[str, ...],
+    sections: tuple[str, ...] = (),
 ) -> dict[str, str]:
     """A live session for `user_id` and the Authorization header for it, skipping
     sign-in and 2FA. For tests of signed-in routes."""
@@ -124,7 +128,7 @@ def session_headers(
         },
     )
     claims = AccessClaims(
-        user_id=user_id, lab_id=lab_id, session_id=session_id, roles=roles, sections=()
+        user_id=user_id, lab_id=lab_id, session_id=session_id, roles=roles, sections=sections
     )
     return {"Authorization": f"Bearer {create_access_token(claims)}"}
 

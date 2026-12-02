@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,20 +73,26 @@ const request = {
   ],
   containers: [
     {
+      id: "01936f3e-0000-7000-8000-0000000000c1",
       barcode: "261202-0001-CP1",
       section: "chem_path",
       specimen_name: "Fluoride plasma",
       container: "Fluoride oxalate tube (grey top)",
       status: "awaiting_collection",
       tests: ["FBS"],
+      collected_at: null,
+      rejection_reason: null,
     },
     {
+      id: "01936f3e-0000-7000-8000-0000000000c2",
       barcode: "261202-0001-CP2",
       section: "chem_path",
       specimen_name: "Serum",
       container: "Plain or gel tube (red or yellow top)",
       status: "awaiting_collection",
       tests: ["EUCR"],
+      collected_at: null,
+      rejection_reason: null,
     },
   ],
 };
@@ -212,6 +218,66 @@ describe("RequestDetail", () => {
       method: "pos",
       amount_kobo: 750000,
     });
+  });
+
+  it("front desk marks a container collected once the request is paid", async () => {
+    let current: Record<string, unknown> = {
+      ...request,
+      payment_status: "paid",
+      payment_method: "cash",
+    };
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/collect")) {
+        const first = { ...request.containers[0], status: "collected" } as Record<string, unknown>;
+        first.collected_at = "2026-12-02T09:10:00Z";
+        current = { ...current, containers: [first, request.containers[1]] };
+        return json(200, {
+          ...first,
+          status: "collected",
+          collected_at: "2026-12-02T09:10:00Z",
+          received_at: null,
+          rejected_at: null,
+          due_at: null,
+          recollection_of: null,
+          recollection: null,
+          request: {
+            id: request.id,
+            lab_no: request.lab_no,
+            priority: "stat",
+            created_at: request.created_at,
+            clinical_details: null,
+          },
+          patient: {
+            name: "EZE, Chidinma",
+            sex: "F",
+            date_of_birth: "1990-04-12",
+            dob_estimated: false,
+          },
+        });
+      }
+      if (url.includes("/patients/")) return json(200, patient);
+      return json(200, current);
+    });
+    const user = userEvent.setup();
+    setup(<RequestDetail id={request.id} />);
+
+    const first = await screen.findByRole("listitem", { name: "Container 261202-0001-CP1" });
+    await user.click(within(first).getByRole("button", { name: "Mark collected" }));
+
+    expect(await within(first).findByText(/^Collected 2 Dec 2026/)).toBeInTheDocument();
+    const second = screen.getByRole("listitem", { name: "Container 261202-0001-CP2" });
+    expect(within(second).getByRole("button", { name: "Mark collected" })).toBeInTheDocument();
+  });
+
+  it("nobody can mark a container collected before payment", async () => {
+    fetchMock.mockImplementation(async (input) =>
+      String(input).includes("/patients/") ? json(200, patient) : json(200, request),
+    );
+    setup(<RequestDetail id={request.id} />);
+    const first = await screen.findByRole("listitem", { name: "Container 261202-0001-CP1" });
+    expect(within(first).queryByRole("button", { name: "Mark collected" })).toBeNull();
+    expect(within(first).getByText("Awaiting collection")).toBeInTheDocument();
   });
 
   it("a Manager can allow pay later; front desk can't", async () => {

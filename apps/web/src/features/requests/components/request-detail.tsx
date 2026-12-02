@@ -7,9 +7,12 @@ import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/choice";
 import { Field, Textarea } from "@/components/ui/field";
+import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { usePatient } from "@/features/patients/queries";
+import { useCollectSample } from "@/features/samples/queries";
+import { rejectionReasons, statusLabels, type RejectionReason } from "@/features/samples/schemas";
 import { toApiError } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format/dates";
 import { sectionLabels } from "@/lib/format/labels";
@@ -121,23 +124,11 @@ export function RequestDetail({ id }: { id: string }) {
         </p>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-title font-medium">Containers to collect</h2>
-        <ul className="flex flex-col">
-          {r.containers.map((c) => (
-            <li
-              key={c.barcode}
-              className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b border-hairline py-2"
-            >
-              <span className="font-mono">{c.barcode}</span>
-              <span>
-                {c.specimen_name}: {c.container}
-              </span>
-              <span className="text-ink-secondary">{c.tests.join(", ")}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Containers
+        request={r}
+        timezone={timezone}
+        canCollect={roles.includes("front_desk") && r.payment_status !== "awaiting"}
+      />
 
       <section className="flex flex-col gap-4 border-t border-hairline pt-8">
         <h2 className="text-title font-medium">Payment</h2>
@@ -155,6 +146,82 @@ export function RequestDetail({ id }: { id: string }) {
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * The request's containers and where each one is (decision 035). Front Desk marks a
+ * tube collected right after taking it; a rejected one shows why, beside its
+ * recollection waiting for a new label.
+ */
+function Containers({
+  request,
+  timezone,
+  canCollect,
+}: {
+  request: LabRequest;
+  timezone: string;
+  canCollect: boolean;
+}) {
+  const lab = useSessionStore((state) => state.session?.lab.slug ?? "");
+  const collect = useCollectSample(lab);
+  const [error, setError] = useState<string | null>(null);
+
+  async function markCollected(id: string) {
+    setError(null);
+    try {
+      await collect.mutateAsync(id);
+    } catch (failure) {
+      setError(toApiError(failure).message);
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-title font-medium">Containers</h2>
+      <FormError message={error} />
+      <ul className="flex flex-col">
+        {request.containers.map((c) => (
+          <li
+            key={c.barcode}
+            aria-label={`Container ${c.barcode}`}
+            className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b border-hairline py-2"
+          >
+            <span className={c.status === "rejected" ? "font-mono line-through" : "font-mono"}>
+              {c.barcode}
+            </span>
+            <span>
+              {c.specimen_name}: {c.container}
+            </span>
+            <span className="text-ink-secondary">{c.tests.join(", ")}</span>
+            <span className="ml-auto">
+              {c.status === "awaiting_collection" && canCollect ? (
+                <Button
+                  variant="link"
+                  pending={collect.isPending && collect.variables === c.id}
+                  pendingLabel="Saving…"
+                  onClick={() => void markCollected(c.id)}
+                >
+                  Mark collected
+                </Button>
+              ) : c.status === "rejected" ? (
+                <span className="text-eosin-text">
+                  Rejected
+                  {c.rejection_reason &&
+                    `: ${rejectionReasons[c.rejection_reason as RejectionReason].toLowerCase()}`}
+                </span>
+              ) : c.status === "collected" && c.collected_at ? (
+                <span>Collected {formatDateTime(c.collected_at, timezone)}</span>
+              ) : (
+                <span className={c.status === "awaiting_collection" ? "text-ink-muted" : undefined}>
+                  {statusLabels[c.status]}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

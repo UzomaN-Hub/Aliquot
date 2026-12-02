@@ -24,12 +24,15 @@ class RequestItemOut(BaseModel):
 class ContainerOut(BaseModel):
     """One container to collect (decision 033)."""
 
+    id: UUID
     barcode: str
     section: Section
     specimen_name: str
     container: str
     status: str
     tests: list[str]
+    collected_at: datetime | None
+    rejection_reason: str | None
 
 
 class RequestOut(BaseModel):
