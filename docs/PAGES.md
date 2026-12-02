@@ -6,7 +6,7 @@
 1. Super-admin login
 2. Labs list (tenants, status, usage)
 3. Create lab
-4. Lab detail (subdomain, branding, status, suspend/reactivate)
+4. Lab detail (subdomain, branding, status, suspend/reactivate, close/reopen)
 5. Platform settings
 
    Added by decision 019: **Platform team** (`/console/team`), **Super-admin profile** (`/console/team/<id>`), **Accept invite** (`/console/accept-invite`).

@@ -9,7 +9,7 @@ export const LAB_SLUG = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 const brandingSchema = z.object({
   name: z.string(),
   slug: z.string(),
-  status: z.enum(["active", "suspended"]),
+  status: z.enum(["active", "suspended", "closed"]),
 });
 
 export type LabBranding = z.infer<typeof brandingSchema>;

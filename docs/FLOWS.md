@@ -6,6 +6,7 @@
 1. Create lab: name, subdomain, logo, address, phone.
 2. Create the lab's first Manager (email). Aliquot emails an invite link (expires in 72 h).
 3. Lab status: Active. Suspend → staff can't sign in, patient links show "Unavailable"; data is kept. Reactivate restores everything.
+4. Close (decision 034): for a lab that has stopped using the platform. Reason + the lab's address typed to confirm. Staff can't sign in; the console keeps the lab as a read-only archive under "Closed labs"; nothing is deleted and the address is never given to another lab. Reopen undoes it.
 
 ## 2. Lab setup (Manager, first sign-in)
 1. Set password from invite.

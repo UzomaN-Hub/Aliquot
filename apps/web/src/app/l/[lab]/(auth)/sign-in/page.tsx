@@ -50,6 +50,15 @@ async function SignInScreen({ slug }: { slug: string }) {
     >
       {lab.status === "active" ? (
         <SignInForm lab={lab.slug} labName={lab.name} />
+      ) : lab.status === "closed" ? (
+        <>
+          {/* Closed lab (decision 034): no sign-in, records kept as an archive. */}
+          <AuthTitle lead={lab.name} accent="has closed" />
+          <p className="mt-4 animate-rise text-body-lg text-ink-secondary [animation-delay:250ms]">
+            Staff can no longer sign in here. The lab&apos;s records are kept safely. Contact your
+            lab manager for help.
+          </p>
+        </>
       ) : (
         <>
           {/* Suspended lab (FLOWS.md §1): staff can't sign in; data is kept. */}

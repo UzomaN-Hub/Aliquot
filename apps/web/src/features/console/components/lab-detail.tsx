@@ -22,11 +22,13 @@ import {
   type EditLabOutput,
   type EditLabValues,
   type LabDetail as Lab,
+  closeLabSchema,
+  type CloseLabValues,
   type ReasonValues,
 } from "../schemas";
 import { timezones } from "./create-lab-form";
 
-/** Lab detail (PAGES.md 4): facts, edit, suspend or reactivate. */
+/** Lab detail (PAGES.md 4): facts, edit, suspend or reactivate, close or reopen. */
 export function LabDetail({ id }: { id: string }) {
   const lab = useLab(id);
   const [editing, setEditing] = useState(false);
@@ -61,11 +63,15 @@ export function LabDetail({ id }: { id: string }) {
         </Link>
         <h1 className="text-display font-medium">{data.name}</h1>
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-ink-secondary">
-          {data.status === "active" ? (
-            <span>Active since {formatDate(data.created_at)}</span>
-          ) : (
+          {data.status === "active" && <span>Active since {formatDate(data.created_at)}</span>}
+          {data.status === "suspended" && (
             <span className="font-semibold text-eosin-text">
               Suspended{data.suspended_at ? ` on ${formatDate(data.suspended_at)}` : ""}
+            </span>
+          )}
+          {data.status === "closed" && (
+            <span className="font-semibold">
+              Closed{data.closed_at ? ` on ${formatDate(data.closed_at)}` : ""}
             </span>
           )}
           <a
@@ -78,6 +84,13 @@ export function LabDetail({ id }: { id: string }) {
           </a>
         </p>
       </div>
+
+      {data.status === "closed" && (
+        <p className="max-w-2xl text-body-lg text-ink-secondary">
+          Kept as a read-only archive: nothing was deleted, staff can&apos;t sign in, and its
+          address will never be given to another lab. Reopen it to undo the close.
+        </p>
+      )}
 
       {editing ? (
         <EditLab lab={data} onDone={() => setEditing(false)} />
@@ -96,10 +109,20 @@ export function LabDetail({ id }: { id: string }) {
             <Fact label="Timezone" value={data.timezone.replaceAll("_", " ")} />
           </dl>
           <div className="flex flex-wrap items-center gap-8 border-t border-hairline pt-8">
-            <Button variant="link" onClick={() => setEditing(true)}>
-              Edit details
-            </Button>
-            <StatusAction lab={data} />
+            {data.status === "closed" ? (
+              <StatusAction lab={data} action="reopen" />
+            ) : (
+              <>
+                <Button variant="link" onClick={() => setEditing(true)}>
+                  Edit details
+                </Button>
+                <StatusAction
+                  lab={data}
+                  action={data.status === "active" ? "suspend" : "reactivate"}
+                />
+                <CloseLab lab={data} />
+              </>
+            )}
           </div>
         </>
       )}
@@ -204,12 +227,33 @@ function EditLab({ lab, onDone }: { lab: Lab; onDone: () => void }) {
   );
 }
 
-/** Suspend or reactivate: a consequence, a reason for the audit log, a verb button. */
-function StatusAction({ lab }: { lab: Lab }) {
+const statusCopy = {
+  suspend: {
+    verb: "Suspend lab",
+    pending: "Suspending…",
+    description:
+      "Staff won't be able to sign in and patient links will show “unavailable”. Nothing is deleted; you can reactivate at any time.",
+  },
+  reactivate: {
+    verb: "Reactivate lab",
+    pending: "Reactivating…",
+    description: "Staff can sign in again and patient links work again. Everything is as it was.",
+  },
+  reopen: {
+    verb: "Reopen lab",
+    pending: "Reopening…",
+    description:
+      "The lab becomes active again at its old address: staff sign in as before and every record is where it was.",
+  },
+} as const;
+
+/** Suspend, reactivate or reopen: a consequence, a reason for the audit log, a verb button. */
+function StatusAction({ lab, action }: { lab: Lab; action: "suspend" | "reactivate" | "reopen" }) {
   const [open, setOpen] = useState(false);
   const change = useChangeLabStatus(lab.id);
   const [formError, setFormError] = useState<string | null>(null);
-  const suspend = lab.status === "active";
+  const copy = statusCopy[action];
+  const suspend = action === "suspend";
   const {
     register,
     handleSubmit,
@@ -224,11 +268,7 @@ function StatusAction({ lab }: { lab: Lab }) {
   async function onSubmit({ reason }: ReasonValues) {
     setFormError(null);
     try {
-      await change.mutateAsync({
-        action: suspend ? "suspend" : "reactivate",
-        reason,
-        key: newIdempotencyKey(),
-      });
+      await change.mutateAsync({ action, reason, key: newIdempotencyKey() });
       setOpen(false);
       reset();
     } catch (error) {
@@ -243,7 +283,7 @@ function StatusAction({ lab }: { lab: Lab }) {
         className={suspend ? "text-eosin-text" : undefined}
         onClick={() => setOpen(true)}
       >
-        {suspend ? "Suspend lab" : "Reactivate lab"}
+        {copy.verb}
       </Button>
       <Modal
         open={open}
@@ -254,12 +294,8 @@ function StatusAction({ lab }: { lab: Lab }) {
             setFormError(null);
           }
         }}
-        title={suspend ? `Suspend ${lab.name}?` : `Reactivate ${lab.name}?`}
-        description={
-          suspend
-            ? "Staff won't be able to sign in and patient links will show “unavailable”. Nothing is deleted; you can reactivate at any time."
-            : "Staff can sign in again and patient links work again. Everything is as it was."
-        }
+        title={`${copy.verb.replace(" lab", "")} ${lab.name}?`}
+        description={copy.description}
       >
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
           <FormError message={formError} />
@@ -267,13 +303,93 @@ function StatusAction({ lab }: { lab: Lab }) {
             <Textarea rows={3} {...register("reason")} />
           </Field>
           <div className="flex items-center gap-6">
-            <Button
-              type="submit"
-              size="lg"
-              pending={isSubmitting}
-              pendingLabel={suspend ? "Suspending…" : "Reactivating…"}
-            >
-              {suspend ? "Suspend lab" : "Reactivate lab"}
+            <Button type="submit" size="lg" pending={isSubmitting} pendingLabel={copy.pending}>
+              {copy.verb}
+            </Button>
+            <Button variant="link" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
+}
+
+/**
+ * Close (decision 034): for a lab that has stopped using the platform. Unlike suspend
+ * it is meant to be final, so the address is typed out to confirm; Reopen undoes it.
+ */
+function CloseLab({ lab }: { lab: Lab }) {
+  const [open, setOpen] = useState(false);
+  const change = useChangeLabStatus(lab.id);
+  const [formError, setFormError] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<CloseLabValues>({
+    resolver: zodResolver(closeLabSchema(lab.slug)),
+    mode: "onSubmit",
+    defaultValues: { reason: "", confirm_slug: "" },
+  });
+
+  async function onSubmit({ reason, confirm_slug }: CloseLabValues) {
+    setFormError(null);
+    try {
+      await change.mutateAsync({
+        action: "close",
+        reason,
+        confirmSlug: confirm_slug,
+        key: newIdempotencyKey(),
+      });
+      setOpen(false);
+      reset();
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.field === "confirm_slug") {
+        setError("confirm_slug", { message: apiError.message });
+      } else {
+        setFormError(apiError.message);
+      }
+    }
+  }
+
+  return (
+    <>
+      <Button variant="link" className="text-eosin-text" onClick={() => setOpen(true)}>
+        Close lab
+      </Button>
+      <Modal
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) {
+            reset();
+            setFormError(null);
+          }
+        }}
+        title={`Close ${lab.name}?`}
+        description="For a lab that has stopped using the platform. Staff can't sign in, the console keeps it as a read-only archive, and its address is never given to another lab. Nothing is deleted; Reopen undoes this."
+      >
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+          <FormError message={formError} />
+          <Field label="Reason" hint="Kept in the audit log." error={errors.reason?.message}>
+            <Textarea rows={3} {...register("reason")} />
+          </Field>
+          <Field label={`Type ${lab.slug} to confirm`} error={errors.confirm_slug?.message}>
+            <Input
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+              {...register("confirm_slug")}
+            />
+          </Field>
+          <div className="flex items-center gap-6">
+            <Button type="submit" size="lg" pending={isSubmitting} pendingLabel="Closing…">
+              Close lab
             </Button>
             <Button variant="link" onClick={() => setOpen(false)}>
               Cancel
