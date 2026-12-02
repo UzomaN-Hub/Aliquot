@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ApiError, apiRequest } from "@/lib/api/client";
-import type { Session } from "@/stores/session";
+import { useSessionStore, type Session } from "@/stores/session";
 
 import {
   sessionResponseSchema,
@@ -123,4 +123,46 @@ export function checkLink(lab: string, token: string): Promise<LinkInfo> {
 
 export async function setPassword(lab: string, token: string, password: string): Promise<void> {
   await apiRequest("/auth/set-password", null, { method: "POST", body: { lab, token, password } });
+}
+
+/**
+ * The 401s that mean "this sign-in is over" (decision 025). Other 401s are a wrong
+ * answer the person typed: retrying those would send it twice.
+ */
+const SIGN_IN_ENDED = new Set(["not_signed_in", "token_expired", "session_ended"]);
+
+/**
+ * Calls a signed-in lab API with the current token (FRONTEND.md §5). A token about to
+ * expire is renewed first; a "sign-in is over" 401 triggers one refresh and one retry.
+ * If the session has truly ended (signed out elsewhere, deactivated, lab suspended),
+ * the store is cleared and the SessionGate sends the person to sign-in.
+ */
+export async function withLabToken<T>(
+  lab: string,
+  call: (token: string) => Promise<T>,
+): Promise<T> {
+  const store = useSessionStore.getState();
+  let session = store.session?.lab.slug === lab ? store.session : null;
+  if (!session || session.expiresAt - Date.now() < 30_000) {
+    session = await refreshSession(lab);
+    if (session) store.setSession(session);
+  }
+  if (!session) {
+    store.clearSession();
+    throw new ApiError(401, "session_ended", "Your session has ended. Sign in again.");
+  }
+  try {
+    return await call(session.accessToken);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401 || !SIGN_IN_ENDED.has(error.code)) {
+      throw error;
+    }
+    const fresh = await refreshSession(lab);
+    if (!fresh) {
+      store.clearSession();
+      throw error;
+    }
+    store.setSession(fresh);
+    return call(fresh.accessToken);
+  }
 }

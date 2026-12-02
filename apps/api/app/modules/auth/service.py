@@ -767,3 +767,16 @@ async def set_password(lab_slug: str, token: str, password: str, client: ClientI
             entity_id=account.id,
             ip=client.ip,
         )
+
+
+# ── Used by staff management (FLOWS.md §11, decision 025) ────────────────
+async def end_all_sessions(session: AsyncSession, user_id: UUID) -> int:
+    """Sign someone out on every device. Their open tabs fail on the next request."""
+    return await repository.revoke_user_sessions(session, user_id, datetime.now(UTC))
+
+
+async def cancel_ways_in(session: AsyncSession, user_id: UUID) -> None:
+    """Unused invite/reset links and recovery codes stop working. Nothing is deleted."""
+    now = datetime.now(UTC)
+    await repository.expire_open_tokens(session, user_id, now)
+    await repository.revoke_recovery_codes(session, user_id, now)

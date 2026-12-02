@@ -233,3 +233,16 @@ async def is_lab_active(session: AsyncSession, lab_id: UUID) -> bool:
     then stops its staff on their very next request (FLOWS.md §1)."""
     lab = await repository.get_lab(session, lab_id)
     return lab is not None and lab.status is LabStatus.ACTIVE
+
+
+async def enabled_sections(session: AsyncSession, lab_id: UUID) -> list[Section]:
+    """The sections this lab runs (staff can only be assigned to these)."""
+    return await repository.get_sections(session, lab_id)
+
+
+async def lab_slug(session: AsyncSession, lab_id: UUID) -> str:
+    """The signed-in lab's address, for links (inside a lab transaction)."""
+    lab = await repository.get_lab(session, lab_id)
+    if lab is None:
+        raise lab_not_found()
+    return lab.slug

@@ -19,7 +19,7 @@ import { useConsoleSession } from "@/stores/console-session";
 import { newIdempotencyKey, useInviteAdmin, useTeam } from "../queries";
 import { inviteAdminSchema, type InviteAdminResult, type InviteAdminValues } from "../schemas";
 import { teamStatus, type TeamStatus } from "../team-status";
-import { OneTimeLink } from "./one-time-link";
+import { OneTimeLink } from "@/components/patterns/one-time-link";
 
 export const toneClass: Record<TeamStatus["tone"], string> = {
   plain: "",

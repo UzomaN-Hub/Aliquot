@@ -105,3 +105,23 @@ async def get_usable_recovery_code(
         .where(RecoveryCode.code_hash == code_hash, *_usable(user_id))
         .with_for_update()
     )
+
+
+# ── Ending someone's access (decision 025) ───────────────────────────────
+async def revoke_user_sessions(session: AsyncSession, user_id: UUID, at: datetime) -> int:
+    """Every live session of one person, on every device. Returns how many ended."""
+    result = await session.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=at)
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def expire_open_tokens(session: AsyncSession, user_id: UUID, at: datetime) -> None:
+    """Unused invite and reset links stop working now (kept as a record)."""
+    await session.execute(
+        update(AuthToken)
+        .where(AuthToken.user_id == user_id, AuthToken.used_at.is_(None), AuthToken.expires_at > at)
+        .values(expires_at=at)
+    )
