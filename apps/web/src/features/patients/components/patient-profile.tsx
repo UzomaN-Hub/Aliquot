@@ -17,6 +17,8 @@ import { formatDate } from "@/lib/format/dates";
 import { formatAge, formatPhone, fullName, labToday, sexLabels } from "@/lib/format/patients";
 import { useSessionStore } from "@/stores/session";
 
+import { RequestHistory } from "@/features/requests/components/request-history";
+
 import type { PatientChanges } from "../api";
 import { newIdempotencyKey, usePatient, useUpdatePatient } from "../queries";
 import type { Patient } from "../schemas";
@@ -87,12 +89,7 @@ export function PatientProfile({ id }: { id: string }) {
         </div>
       )}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-title font-medium">Requests</h2>
-        <p className="border-y border-hairline py-10 text-body-lg text-ink-secondary">
-          No requests yet.
-        </p>
-      </section>
+      <RequestHistory lab={lab} patientId={data.id} canRequest={canEdit} timezone={timezone} />
     </div>
   );
 }

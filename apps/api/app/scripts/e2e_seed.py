@@ -92,7 +92,7 @@ def main() -> None:
             _seed_lab_manager(connection, browser, staff_hash)
             # One Manager per spec: two specs signing in as the same person within one
             # 30-second step would reuse a 2FA code, which the app rightly refuses.
-            for prefix in ("e2e-staff-manager", "e2e-catalogue-manager"):
+            for prefix in ("e2e-staff-manager", "e2e-catalogue-manager", "e2e-request-manager"):
                 _seed_lab_manager(
                     connection,
                     browser,
