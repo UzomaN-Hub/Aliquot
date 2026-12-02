@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -21,6 +21,17 @@ class RequestItemOut(BaseModel):
     price_kobo: int = Field(description="As it was when the request was made.")
 
 
+class ContainerOut(BaseModel):
+    """One container to collect (decision 033)."""
+
+    barcode: str
+    section: Section
+    specimen_name: str
+    container: str
+    status: str
+    tests: list[str]
+
+
 class RequestOut(BaseModel):
     id: UUID
     lab_no: str
@@ -35,6 +46,7 @@ class RequestOut(BaseModel):
     pay_later_reason: str | None
     created_at: datetime
     items: list[RequestItemOut]
+    containers: list[ContainerOut]
 
 
 class CreateRequest(BaseModel):
@@ -58,3 +70,26 @@ class PaymentRequest(BaseModel):
 
 class PayLaterRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500, description="e.g. the HMO or company.")
+
+
+class LabelOut(BaseModel):
+    barcode: str
+    barcode_image: str = Field(description="Code 128 as an SVG data: URI, for <img>.")
+    section: Section
+    specimen_name: str
+    container: str
+    tests: list[str]
+
+
+class LabelsOut(BaseModel):
+    """Everything printed on the labels. Patient details travel only in this body."""
+
+    lab_no: str
+    priority: Priority
+    created_at: datetime
+    patient_name: str
+    sex: str
+    date_of_birth: date
+    dob_estimated: bool
+    hospital_no: str | None
+    labels: list[LabelOut]

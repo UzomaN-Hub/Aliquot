@@ -71,6 +71,24 @@ const request = {
     { test_id: FBS.id, code: "FBS", name: FBS.name, section: "chem_path", price_kobo: 150000 },
     { test_id: EUCR.id, code: "EUCR", name: "E/U/Cr", section: "chem_path", price_kobo: 600000 },
   ],
+  containers: [
+    {
+      barcode: "261202-0001-CP1",
+      section: "chem_path",
+      specimen_name: "Fluoride plasma",
+      container: "Fluoride oxalate tube (grey top)",
+      status: "awaiting_collection",
+      tests: ["FBS"],
+    },
+    {
+      barcode: "261202-0001-CP2",
+      section: "chem_path",
+      specimen_name: "Serum",
+      container: "Plain or gel tube (red or yellow top)",
+      status: "awaiting_collection",
+      tests: ["EUCR"],
+    },
+  ],
 };
 
 function setup(ui: ReactNode, roles: ("front_desk" | "manager")[] = ["front_desk"]) {
@@ -183,7 +201,13 @@ describe("RequestDetail", () => {
     await user.selectOptions(screen.getByLabelText("Paid by"), "pos");
     await user.click(screen.getByRole("button", { name: "Record payment of ₦7,500" }));
 
-    expect(await screen.findByText(/Paid ₦7,500 by pos/)).toBeInTheDocument();
+    expect(await screen.findByText(/Paid ₦7,500 by POS/)).toBeInTheDocument();
+    // Once paid, the labels can be printed.
+    expect(screen.getByRole("link", { name: "Print labels" })).toHaveAttribute(
+      "href",
+      `/l/tavnit/requests/${request.id}/labels`,
+    );
+    expect(screen.getByText("261202-0001-CP1")).toBeInTheDocument();
     expect(lastBody(`/api/v1/requests/${request.id}/payment`)).toEqual({
       method: "pos",
       amount_kobo: 750000,

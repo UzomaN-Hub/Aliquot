@@ -12,6 +12,7 @@ dependencies = [
     "pydantic-settings>=2.16.3",
     "pyjwt>=2.15.1",
     "pyotp>=2.12.1",
+    "python-barcode>=0.16.1",
     "redis>=8.2.0",
     "segno>=1.6.6",
     "sqlalchemy[asyncio]>=2.1.9",
@@ -51,6 +52,11 @@ python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
 
+# python-barcode ships without type hints; only app/core/barcodes.py touches it.
+[[tool.mypy.overrides]]
+module = ["barcode", "barcode.*"]
+ignore_missing_imports = true
+
 # ── pytest ───────────────────────────────────────────────────
 [tool.pytest.ini_options]
 testpaths = ["app"]
@@ -64,6 +70,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.5",
 ]
+
 
 
 
@@ -94,6 +101,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -118,6 +127,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -142,6 +153,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -168,6 +181,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -192,6 +207,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -216,6 +233,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -240,6 +259,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -264,6 +285,34 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "samples uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.samples"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.catalogue.repository",
+    "app.modules.catalogue.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.patients.repository",
+    "app.modules.patients.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -290,6 +339,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.tenants.repository",
     "app.modules.tenants.models",
 ]
@@ -314,6 +365,8 @@ forbidden_modules = [
     "app.modules.platform.models",
     "app.modules.requests.repository",
     "app.modules.requests.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
 ]

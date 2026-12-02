@@ -276,3 +276,133 @@ def test_another_labs_requests_are_invisible(
     other = make_lab(db, "other")
     them = _as(db, other, "front_desk", "x@other.example")
     assert client.get(f"/v1/requests/{awaiting['id']}", headers=them).status_code == 404
+
+
+# ── Containers and labels (FLOWS §3.4, decision 033) ─────────────────────
+@pytest.fixture
+def priced(client: TestClient, manager: dict[str, str], tests: dict[str, str]) -> dict[str, str]:
+    client.patch(
+        f"/v1/catalogue/tests/{tests['RBS']}", json={"price_kobo": 120000}, headers=manager
+    )
+    return tests
+
+
+def test_tests_sharing_a_specimen_share_a_container(
+    client: TestClient, db: Connection, desk: dict[str, str], priced: dict[str, str], patient: str
+) -> None:
+    made = _request(client, desk, patient, [priced["FBS"], priced["RBS"], priced["EUCR"]]).json()
+
+    lab_no = made["lab_no"]
+    containers = {c["barcode"]: c for c in made["containers"]}
+    assert containers[f"{lab_no}-CP1"]["tests"] == ["FBS", "RBS"]  # one fluoride tube
+    assert containers[f"{lab_no}-CP1"]["container"].startswith("Fluoride")
+    assert containers[f"{lab_no}-CP2"]["tests"] == ["EUCR"]  # one plain tube
+    assert all(c["status"] == "awaiting_collection" for c in containers.values())
+    events = db.execute(text("SELECT count(*) FROM sample_events")).scalar()
+    assert events == 2  # each container's timeline starts
+
+
+def test_each_section_gets_its_own_container(
+    client: TestClient,
+    db: Connection,
+    lab: UUID,
+    desk: dict[str, str],
+    manager: dict[str, str],
+    priced: dict[str, str],
+    patient: str,
+) -> None:
+    enable_sections(db, lab, "haematology")
+    serum = next(
+        s["id"]
+        for s in client.get("/v1/catalogue/specimens", headers=manager).json()
+        if s["code"] == "SERUM"
+    )
+    haem = client.post(
+        "/v1/catalogue/tests",
+        json={
+            "section": "haematology",
+            "code": "ESR2",
+            "name": "Serum test in haematology",
+            "specimen_type_id": serum,
+            "tat_minutes": 60,
+            "price_kobo": 50000,
+            "parameters": [{"code": "X", "name": "X"}],
+        },
+        headers=manager,
+    ).json()
+
+    made = _request(client, desk, patient, [priced["EUCR"], haem["id"]]).json()
+
+    assert sorted(c["barcode"][-3:] for c in made["containers"]) == ["CP1", "HM1"]
+
+
+def test_labels_wait_for_payment_then_show_patient_and_barcodes(
+    client: TestClient, db: Connection, desk: dict[str, str], priced: dict[str, str], patient: str
+) -> None:
+    made = _request(client, desk, patient, [priced["FBS"], priced["EUCR"]]).json()
+    url = f"/v1/requests/{made['id']}/labels"
+    assert client.get(url, headers=desk).json()["code"] == "not_paid"
+
+    client.post(
+        f"/v1/requests/{made['id']}/payment",
+        json={"method": "cash", "amount_kobo": made["amount_kobo"]},
+        headers=desk,
+    )
+    labels = client.get(url, headers=desk).json()
+
+    assert labels["patient_name"] == "EZE, Chidinma"
+    assert labels["lab_no"] == made["lab_no"]
+    assert [label["barcode"] for label in labels["labels"]] == [
+        f"{made['lab_no']}-CP1",
+        f"{made['lab_no']}-CP2",
+    ]
+    assert all(
+        label["barcode_image"].startswith("data:image/svg+xml;base64,")
+        for label in labels["labels"]
+    )
+
+    printed = client.post(f"{url}/printed", headers=desk)
+    assert printed.status_code == 200
+    entry = db.execute(
+        text("SELECT after FROM audit_log WHERE action = 'request.labels_printed'")
+    ).one()
+    assert len(entry.after["labels"]) == 2
+
+
+def test_pay_later_lets_labels_print(
+    client: TestClient,
+    desk: dict[str, str],
+    manager: dict[str, str],
+    priced: dict[str, str],
+    patient: str,
+) -> None:
+    made = _request(client, desk, patient, [priced["FBS"]]).json()
+    client.post(f"/v1/requests/{made['id']}/pay-later", json={"reason": "HMO"}, headers=manager)
+    assert len(client.get(f"/v1/requests/{made['id']}/labels", headers=desk).json()["labels"]) == 1
+
+
+def test_a_request_from_before_samples_gets_its_containers(
+    client: TestClient, db: Connection, desk: dict[str, str], priced: dict[str, str], patient: str
+) -> None:
+    made = _request(client, desk, patient, [priced["FBS"]]).json()
+    # As if made before this slice: no containers yet.
+    db.execute(text("DELETE FROM sample_events"))
+    db.execute(text("DELETE FROM sample_tests"))
+    db.execute(text("DELETE FROM samples"))
+
+    again = client.get(f"/v1/requests/{made['id']}", headers=desk).json()
+
+    assert [c["barcode"] for c in again["containers"]] == [f"{made['lab_no']}-CP1"]
+
+
+def test_only_front_desk_records_printing(
+    client: TestClient,
+    manager: dict[str, str],
+    desk: dict[str, str],
+    priced: dict[str, str],
+    patient: str,
+) -> None:
+    made = _request(client, desk, patient, [priced["FBS"]]).json()
+    client.post(f"/v1/requests/{made['id']}/pay-later", json={"reason": "HMO"}, headers=manager)
+    response = client.post(f"/v1/requests/{made['id']}/labels/printed", headers=manager)
+    assert response.status_code == 403

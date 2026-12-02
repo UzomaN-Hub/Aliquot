@@ -121,6 +121,24 @@ export function RequestDetail({ id }: { id: string }) {
         </p>
       </section>
 
+      <section className="flex flex-col gap-3">
+        <h2 className="text-title font-medium">Containers to collect</h2>
+        <ul className="flex flex-col">
+          {r.containers.map((c) => (
+            <li
+              key={c.barcode}
+              className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b border-hairline py-2"
+            >
+              <span className="font-mono">{c.barcode}</span>
+              <span>
+                {c.specimen_name}: {c.container}
+              </span>
+              <span className="text-ink-secondary">{c.tests.join(", ")}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="flex flex-col gap-4 border-t border-hairline pt-8">
         <h2 className="text-title font-medium">Payment</h2>
         <PaymentState request={r} timezone={timezone} />
@@ -129,6 +147,11 @@ export function RequestDetail({ id }: { id: string }) {
         )}
         {r.payment_status === "awaiting" && roles.includes("manager") && (
           <PayLater lab={lab} request={r} />
+        )}
+        {r.payment_status !== "awaiting" && (
+          <Button asChild className="self-start">
+            <Link href={`/l/${lab}/requests/${r.id}/labels`}>Print labels</Link>
+          </Button>
         )}
       </section>
     </div>
@@ -149,7 +172,9 @@ function PaymentState({ request, timezone }: { request: LabRequest; timezone: st
     return (
       <Banner severity="success">
         Paid {formatKobo(request.amount_kobo)} by{" "}
-        {methodLabels[request.payment_method ?? "cash"].toLowerCase()}
+        {request.payment_method === "pos"
+          ? "POS"
+          : methodLabels[request.payment_method ?? "cash"].toLowerCase()}
         {request.paid_at && `, ${formatDateTime(request.paid_at, timezone)}`}. Labels can be
         printed.
       </Banner>

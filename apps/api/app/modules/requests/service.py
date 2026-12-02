@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.barcodes import code128_svg
 from app.core.db import lab_transaction
 from app.core.errors import AppError
 from app.core.ids import uuid7
@@ -24,12 +25,17 @@ from app.modules.patients import service as patients
 from app.modules.requests import repository
 from app.modules.requests.models import LabRequest, PaymentStatus, RequestItem
 from app.modules.requests.schemas import (
+    ContainerOut,
     CreateRequest,
     DoctorRef,
+    LabelOut,
+    LabelsOut,
     PaymentRequest,
     RequestItemOut,
     RequestOut,
 )
+from app.modules.samples import service as samples
+from app.modules.samples.service import SampleItem
 from app.modules.tenants import service as tenants
 
 if TYPE_CHECKING:
@@ -43,6 +49,7 @@ def request_not_found() -> AppError:
 async def _out(session: AsyncSession, request: LabRequest) -> RequestOut:
     doctor = await patients.doctor(session, request.doctor_id) if request.doctor_id else None
     items = (await repository.items(session, [request.id]))[request.id]
+    containers = await _containers(session, request)
     return RequestOut(
         id=request.id,
         lab_no=request.lab_no,
@@ -68,6 +75,45 @@ async def _out(session: AsyncSession, request: LabRequest) -> RequestOut:
             )
             for i in items
         ],
+        containers=[
+            ContainerOut(
+                barcode=c.barcode,
+                section=c.section,
+                specimen_name=c.specimen_name,
+                container=c.container,
+                status=c.status.value,
+                tests=c.tests,
+            )
+            for c in containers
+        ],
+    )
+
+
+async def _containers(session: AsyncSession, request: LabRequest) -> list[samples.Container]:
+    """The request's containers. A request made before samples existed gets them now,
+    from its tests' specimens (so its labels can print)."""
+    found = (await samples.for_requests(session, [request.id]))[request.id]
+    if found:
+        return found
+    items = (await repository.items(session, [request.id]))[request.id]
+    specimens = await catalogue.test_specimens(session, [i.test_id for i in items])
+    return await samples.create_for_request(
+        session,
+        lab_id=request.lab_id,
+        request_id=request.id,
+        lab_no=request.lab_no,
+        items=[
+            SampleItem(
+                test_id=s.test_id,
+                code=s.code,
+                section=s.section,
+                specimen_type_id=s.specimen_type_id,
+                specimen_name=s.specimen_name,
+                container=s.container,
+            )
+            for s in specimens
+        ],
+        by_user=None,
     )
 
 
@@ -148,6 +194,24 @@ async def create(
                 )
                 for t in tests
             ],
+        )
+        await samples.create_for_request(
+            session,
+            lab_id=claims.lab_id,
+            request_id=request.id,
+            lab_no=request.lab_no,
+            items=[
+                SampleItem(
+                    test_id=t.id,
+                    code=t.code,
+                    section=t.section,
+                    specimen_type_id=t.specimen_type_id,
+                    specimen_name=t.specimen_name,
+                    container=t.container,
+                )
+                for t in tests
+            ],
+            by_user=claims.user_id,
         )
         await _audit(
             session,
@@ -237,3 +301,73 @@ async def allow_pay_later(
     fingerprint = request_hash(["pay_later", str(request_id), reason])
     async with lab_transaction(claims.lab_id) as session:
         return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+# ── Labels (FLOWS §3.4, decision 033) ────────────────────────────────────
+def not_paid() -> AppError:
+    return AppError(
+        409,
+        "not_paid",
+        "Labels print once the request is paid, or once a manager allows pay later.",
+    )
+
+
+async def labels(claims: AccessClaims, request_id: UUID) -> LabelsOut:
+    """Everything the labels show: one per container, with its barcode."""
+    async with lab_transaction(claims.lab_id) as session:
+        request = await repository.get(session, request_id)
+        if request is None:
+            raise request_not_found()
+        if request.payment_status is PaymentStatus.AWAITING:
+            raise not_paid()
+        patient = await patients.patient_for_label(session, request.patient_id)
+        containers = await _containers(session, request)
+    return LabelsOut(
+        lab_no=request.lab_no,
+        priority=request.priority,
+        created_at=request.created_at,
+        patient_name=f"{patient.surname.upper()}, {patient.other_names}",
+        sex=patient.sex.value,
+        date_of_birth=patient.date_of_birth,
+        dob_estimated=patient.dob_estimated,
+        hospital_no=patient.hospital_no,
+        labels=[
+            LabelOut(
+                barcode=c.barcode,
+                barcode_image=code128_svg(c.barcode),
+                section=c.section,
+                specimen_name=c.specimen_name,
+                container=c.container,
+                tests=c.tests,
+            )
+            for c in containers
+        ],
+    )
+
+
+async def labels_printed(
+    claims: AccessClaims, request_id: UUID, key: str | None, client: "ClientInfo"
+) -> dict[str, Any]:
+    """A record that labels were printed (and how many), for the audit trail."""
+
+    async def action() -> RequestOut:
+        request = await repository.get(session, request_id)
+        if request is None:
+            raise request_not_found()
+        if request.payment_status is PaymentStatus.AWAITING:
+            raise not_paid()
+        containers = await _containers(session, request)
+        await _audit(
+            session,
+            claims,
+            client,
+            "request.labels_printed",
+            request.id,
+            {"labels": [c.barcode for c in containers]},
+        )
+        return await _out(session, request)
+
+    fingerprint = request_hash(["labels_printed", str(request_id)])
+    async with lab_transaction(claims.lab_id) as session:
+        result = await idempotency.run_once(session, claims, key, fingerprint, action)
+    return result if isinstance(result, dict) else result.model_dump(mode="json")

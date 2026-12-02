@@ -363,3 +363,10 @@ async def patient_exists(session: AsyncSession, patient_id: UUID) -> bool:
 async def doctor(session: AsyncSession, doctor_id: UUID) -> DoctorOut | None:
     found = await repository.get_doctor(session, doctor_id)
     return _doctor_out(found) if found else None
+
+
+async def patient_for_label(session: AsyncSession, patient_id: UUID) -> PatientOut:
+    found = await repository.get(session, patient_id)
+    if found is None:
+        raise patient_not_found()
+    return _out(found)

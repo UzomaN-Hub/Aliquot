@@ -81,10 +81,25 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
 
   await page.getByLabel("Paid by").selectOption("pos");
   await page.getByRole("button", { name: "Record payment of ₦1,500" }).click();
-  await expect(page.getByText(/Paid ₦1,500 by pos/)).toBeVisible();
+  await expect(page.getByText(/Paid ₦1,500 by POS/)).toBeVisible();
+
+  // ── Labels: one per container, then printed ─────────────────────────────
+  const number = (await labNo.textContent()) ?? "";
+  await expect(page.getByText(`${number}-CP1`)).toBeVisible(); // containers to collect
+  await page.getByRole("link", { name: "Print labels" }).click();
+  await expect(page.getByRole("heading", { name: "1 label" })).toBeVisible();
+  const label = page.getByRole("figure", { name: `Label ${number}-CP1` });
+  await expect(label).toContainText(`OKONKWO, Emeka${run}`);
+  await expect(label).toContainText("STAT");
+  await expect(label).toContainText("FBS");
+  await page.evaluate(() => {
+    window.print = () => {}; // the browser's print dialog can't be clicked in a test
+  });
+  await page.getByRole("button", { name: "Print labels" }).click();
+  await expect(page.getByRole("button", { name: "Print labels" })).toBeEnabled();
+  await page.getByRole("link", { name: "← Request" }).click();
 
   // ── The patient's history shows it, paid ────────────────────────────────
-  const number = (await labNo.textContent()) ?? "";
   await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();
   const row = page.getByRole("row").filter({ hasText: number });
   await expect(row).toContainText("Paid");

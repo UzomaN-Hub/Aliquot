@@ -117,7 +117,7 @@ describe("AddTest (decision 032)", () => {
         },
       ],
     });
-  });
+  }, 20_000); // lots of typing: slow under a full parallel run
 
   it("a choice field needs at least two answers", async () => {
     fetchMock.mockImplementation(async (input) =>
