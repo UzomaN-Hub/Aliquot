@@ -72,3 +72,22 @@ class UpdatePatientRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=30)
     email: str | None = Field(default=None, max_length=254)
     address: str | None = Field(default=None, max_length=500)
+
+
+class DoctorOut(BaseModel):
+    id: UUID
+    name: str
+    phone: str | None
+    facility: str | None
+    ward_or_clinic: str | None
+
+
+class DoctorSearchRequest(BaseModel):
+    query: str = Field(default="", max_length=100)
+
+
+class AddDoctorRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    phone: str | None = Field(default=None, max_length=30)
+    facility: str | None = Field(default=None, max_length=200)
+    ward_or_clinic: str | None = Field(default=None, max_length=200)

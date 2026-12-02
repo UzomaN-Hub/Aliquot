@@ -13,6 +13,9 @@ from app.modules.auth.dependencies import CurrentUser, FrontDeskOnly, client_inf
 from app.modules.idempotency.dependencies import IdempotencyKey
 from app.modules.patients import service
 from app.modules.patients.schemas import (
+    AddDoctorRequest,
+    DoctorOut,
+    DoctorSearchRequest,
     DuplicateCheckRequest,
     PatientOut,
     RegisterRequest,
@@ -59,3 +62,18 @@ async def update(
     key: IdempotencyKey,
 ) -> PatientOut | dict[str, Any]:
     return await service.update(claims, patient_id, body, key, client_info(request))
+
+
+doctors_router = APIRouter(prefix="/v1/doctors", tags=["doctors"])
+
+
+@doctors_router.post("/search", summary="Find a referring doctor by name or facility")
+async def search_doctors(body: DoctorSearchRequest, claims: CurrentUser) -> list[DoctorOut]:
+    return await service.search_doctors(claims, body.query)
+
+
+@doctors_router.post("", summary="Add a referring doctor (the same phone returns the same doctor)")
+async def add_doctor(
+    body: AddDoctorRequest, request: Request, claims: FrontDeskOnly, key: IdempotencyKey
+) -> DoctorOut | dict[str, Any]:
+    return await service.add_doctor(claims, body, key, client_info(request))

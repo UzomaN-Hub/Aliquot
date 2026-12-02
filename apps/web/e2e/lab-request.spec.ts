@@ -1,0 +1,92 @@
+import { expect, test, type Browser } from "@playwright/test";
+
+import { totp } from "./support/totp";
+
+/**
+ * Front desk, slice 2 (PAGES 15-16, FLOWS §3, decision 031): a Manager prices FBS;
+ * front desk registers a patient, adds the referring doctor, requests FBS as STAT,
+ * gets a lab number and records payment by POS. Price shown = price charged.
+ */
+const PASSWORD = "tavnit-dev-2026"; // fictional, from dev_db.py
+const SECRET = "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"; // E2E_STAFF_TOTP_SECRET in e2e_seed.py
+const DESK = "blessing@tavnit-labs.example";
+
+async function priceFbs(browser: Browser, project: string) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/l/tavnit/sign-in");
+  await page.getByLabel("Email").fill(`e2e-request-manager-${project}@tavnit-labs.example`);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("6-digit code").fill(totp(SECRET));
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await page.getByRole("link", { name: "Catalogue", exact: true }).click();
+  const copy = page.getByRole("button", { name: "Copy the default tests" });
+  const fbs = page.getByRole("link", { name: /Fasting blood sugar/ });
+  await expect(copy.or(fbs)).toBeVisible();
+  if (await copy.isVisible()) await copy.click();
+  await fbs.click();
+  await page.getByLabel("Price (₦)").fill("1500");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await context.close();
+}
+
+test("Front desk requests FBS as STAT, gets a lab number and takes payment", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await priceFbs(browser, testInfo.project.name);
+  const run = `${testInfo.project.name.slice(0, 2)}${Date.now().toString(36).slice(-5)}`;
+  const digits = String(Date.now()).slice(-7);
+
+  // ── Front desk: register the patient ────────────────────────────────────
+  await page.goto("/l/tavnit/sign-in");
+  await page.getByLabel("Email").fill(DESK);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Patients", exact: true }).click();
+  await page.getByRole("link", { name: "Register a patient" }).click();
+  await page.getByLabel("Surname").fill("Okonkwo");
+  await page.getByLabel("Other names").fill(`Emeka${run}`);
+  await page.getByLabel("Sex").selectOption("M");
+  await page.getByLabel("Date of birth").fill("1975-08-21");
+  await page.getByLabel(/^Phone/).fill(`0807 ${digits.slice(0, 3)} ${digits.slice(3)}`);
+  await page.getByRole("button", { name: "Register patient" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`OKONKWO, Emeka${run}`);
+
+  // ── New request: a doctor, FBS, STAT ────────────────────────────────────
+  await page.getByRole("link", { name: "New request" }).click();
+  await page.getByRole("button", { name: "Add a doctor" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill(`Dr Adaobi ${run}`);
+  await dialog.getByLabel("Hospital or clinic").fill("Lagoon Clinic");
+  await dialog.getByRole("button", { name: "Add doctor" }).click();
+  await expect(page.getByText(`Dr Adaobi ${run}`)).toBeVisible();
+
+  await page.getByLabel(/Fasting blood sugar/).check();
+  await expect(page.getByText("1 test · ₦1,500")).toBeVisible();
+  await page.getByLabel(/STAT/).check();
+  await page.getByLabel(/Clinical details/).fill("Polyuria and thirst for 2 weeks");
+  await page.getByRole("button", { name: "Create request" }).click();
+
+  // ── The request: lab number, awaiting payment, then paid ────────────────
+  const labNo = page.getByRole("heading", { level: 1 });
+  await expect(labNo).toHaveText(/^\d{6}-\d{4}$/);
+  await expect(page.getByText("STAT: urgent, first on the bench.")).toBeVisible();
+  await expect(page.getByText(`Dr Adaobi ${run} · Lagoon Clinic`)).toBeVisible();
+  await expect(page.getByText(/Awaiting payment: ₦1,500/)).toBeVisible();
+  expect(page.url()).not.toContain("Emeka"); // only ids in the address
+
+  await page.getByLabel("Paid by").selectOption("pos");
+  await page.getByRole("button", { name: "Record payment of ₦1,500" }).click();
+  await expect(page.getByText(/Paid ₦1,500 by pos/)).toBeVisible();
+
+  // ── The patient's history shows it, paid ────────────────────────────────
+  const number = (await labNo.textContent()) ?? "";
+  await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();
+  const row = page.getByRole("row").filter({ hasText: number });
+  await expect(row).toContainText("Paid");
+  await expect(row).toContainText("FBS");
+});

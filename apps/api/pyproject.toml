@@ -69,6 +69,7 @@ dev = [
 
 
 
+
 # Module boundaries (ARCHITECTURE.md §2, decision 027), checked by `uv run lint-imports`.
 # A module may use another module's service, never its repository or models.
 # Indirect imports are fine: auth -> audit.service -> audit.models is the point.
@@ -91,6 +92,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -113,6 +116,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -135,6 +140,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -159,6 +166,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -181,6 +190,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -203,6 +214,8 @@ forbidden_modules = [
     "app.modules.idempotency.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -225,6 +238,32 @@ forbidden_modules = [
     "app.modules.idempotency.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "requests uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.requests"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.catalogue.repository",
+    "app.modules.catalogue.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.patients.repository",
+    "app.modules.patients.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
     "app.modules.tenants.repository",
@@ -249,6 +288,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.tenants.repository",
     "app.modules.tenants.models",
 ]
@@ -271,6 +312,8 @@ forbidden_modules = [
     "app.modules.patients.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
     "app.modules.staff.repository",
     "app.modules.staff.models",
 ]

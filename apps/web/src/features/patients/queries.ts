@@ -37,6 +37,7 @@ export function usePatient(lab: string, id: string) {
     queryKey: patientKeys.one(lab, id),
     queryFn: () => getPatient(lab, id),
     staleTime: 30_000,
+    enabled: id !== "", // e.g. a request page before its request has loaded
   });
 }
 
