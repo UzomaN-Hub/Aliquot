@@ -3,7 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
+  addParameter,
+  addTest,
   getTest,
+  listSpecimens,
   listTests,
   loadDefaults,
   replaceRanges,
@@ -12,12 +15,14 @@ import {
   type ParameterChanges,
   type TestChanges,
 } from "./api";
+import type { AddTestBody, NewParameterBody } from "./schemas";
 import type { Range, TestDetail } from "./schemas";
 
 /** Query keys in one place (FRONTEND.md §7). Lab first: two labs never share a cache. */
 export const catalogueKeys = {
   all: (lab: string) => ["lab", lab, "catalogue"] as const,
   test: (lab: string, id: string) => ["lab", lab, "catalogue", id] as const,
+  specimens: (lab: string) => ["lab", lab, "catalogue", "specimens"] as const,
 };
 
 /** A fresh key per submit; a retry of the same submit reuses it (decision 027). */
@@ -74,3 +79,24 @@ export const useUpdateParameter = (lab: string, testId: string, parameterId: str
 
 export const useReplaceRanges = (lab: string, testId: string, parameterId: string) =>
   useTestEdit<Range[]>(lab, testId, (values, key) => replaceRanges(lab, parameterId, values, key));
+
+export function useSpecimens(lab: string) {
+  return useQuery({
+    queryKey: catalogueKeys.specimens(lab),
+    queryFn: () => listSpecimens(lab),
+    staleTime: 60_000,
+  });
+}
+
+export function useAddTest(lab: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ body, key }: { body: AddTestBody; key: string }) => addTest(lab, body, key),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: catalogueKeys.all(lab) }),
+  });
+}
+
+export const useAddParameter = (lab: string, testId: string) =>
+  useTestEdit<NewParameterBody>(lab, testId, (values, key) =>
+    addParameter(lab, testId, values, key),
+  );

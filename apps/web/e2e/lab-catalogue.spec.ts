@@ -74,3 +74,54 @@ test("Manager sets up the catalogue: defaults, a price, a children's range", asy
   await dialog.getByRole("button", { name: "Save ranges" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Two rows cover the same patients");
 });
+
+test("Manager adds the lab's own Haematology test, then a choice field", async ({
+  page,
+}, testInfo) => {
+  const code = `HB${testInfo.project.name.slice(0, 1).toUpperCase()}${Date.now().toString(36).slice(-4).toUpperCase()}`;
+  await page.goto("/l/tavnit/sign-in");
+  await page
+    .getByLabel("Email")
+    .fill(`e2e-catalogue-manager-${testInfo.project.name}@tavnit-labs.example`);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  // A code from the next 30-second step: the first test in this file used this one.
+  await page.getByLabel("6-digit code").fill(totp(SECRET, Date.now() + 30_000));
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/l\/tavnit$/);
+
+  await page.getByRole("link", { name: "Catalogue", exact: true }).click();
+  await page.getByRole("link", { name: "Add a test" }).click();
+  await page.getByLabel("Section").selectOption("haematology");
+  await page.getByLabel(/^Code/).first().fill(code);
+  await page.getByLabel("Name", { exact: true }).first().fill(`Haemoglobin only ${code}`);
+  await page.getByLabel("Specimen", { exact: true }).selectOption("new");
+  await page.getByLabel(/Specimen name/).fill("Whole blood");
+  await page.getByLabel(/Container/).fill("EDTA (purple top)");
+  await page.getByLabel(/Turnaround/).fill("30");
+  await page.getByLabel(/Price/).fill("800");
+  await page.getByLabel(/^Code/).nth(1).fill("HB");
+  await page.getByLabel("Name", { exact: true }).nth(1).fill("Haemoglobin");
+  await page.getByLabel(/^Unit/).fill("g/dL");
+  await page.getByLabel("Decimal places").fill("1");
+  await page.getByRole("button", { name: "Add test" }).click();
+
+  // The editor opens: the new test, in Haematology, ready for ranges.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Haemoglobin only ${code}`);
+  await expect(page.getByText(/Haematology · Whole blood/)).toBeVisible();
+  await expect(page.getByText("No reference range: results won't be flagged.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a result field" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^Code/).fill("ABO");
+  await dialog.getByLabel("Name", { exact: true }).fill("Blood group");
+  await dialog.getByLabel("Result is").selectOption("choice");
+  await dialog.getByLabel(/Answers/).fill("A+, A-, B+, B-, AB+, AB-, O+, O-");
+  await dialog.getByRole("button", { name: "Add field" }).click();
+  await expect(page.getByText("A+ · A- · B+ · B- · AB+ · AB- · O+ · O-")).toBeVisible();
+
+  // It's in the catalogue, under Haematology.
+  await page.getByRole("link", { name: "← Catalogue" }).click();
+  await expect(page.getByRole("heading", { name: "Haematology" })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(code) })).toContainText("₦800");
+});

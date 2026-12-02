@@ -37,6 +37,7 @@ export const parameterSchema = z.object({
   decimals: z.number().int(),
   value_type: z.enum(["numeric", "text", "choice"]),
   formula: z.string().nullable(),
+  choices: z.array(z.string()).nullable().optional(),
   ranges: z.array(rangeSchema),
 });
 export type Parameter = z.infer<typeof parameterSchema>;
@@ -112,3 +113,131 @@ export const parameterFormSchema = z.object({
   decimals: z.string().regex(/^[0-4]$/, "Between 0 and 4."),
 });
 export type ParameterForm = z.infer<typeof parameterFormSchema>;
+
+// ── Labs add their own tests (decision 032) ─────────────────────────────
+export const specimenSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  container: z.string(),
+});
+export type Specimen = z.infer<typeof specimenSchema>;
+
+export type NewParameterBody = {
+  code: string;
+  name: string;
+  unit?: string;
+  decimals?: number;
+  value_type: "numeric" | "text" | "choice";
+  choices?: string[];
+};
+
+export type AddTestBody = {
+  section: "chem_path" | "haematology" | "microbiology";
+  code: string;
+  name: string;
+  specimen_type_id?: string;
+  new_specimen?: { name: string; container: string };
+  tat_minutes: number;
+  price_kobo?: number;
+  parameters: NewParameterBody[];
+};
+
+const CODE = /^[A-Za-z0-9_]{1,20}$/;
+const codeField = (what: string) =>
+  z.string().trim().regex(CODE, `Give the ${what} a short code: letters, numbers or _.`);
+
+export const parameterRowSchema = z
+  .object({
+    code: codeField("result field"),
+    name: z.string().trim().min(1, "Name the result field.").max(200),
+    value_type: z.enum(["numeric", "text", "choice"]),
+    unit: z.string().trim().max(30),
+    decimals: z.string().regex(/^[0-4]$/, "0 to 4."),
+    choices: z.string().trim(),
+  })
+  .superRefine((row, ctx) => {
+    if (row.value_type === "choice") {
+      const answers = row.choices
+        .split(",")
+        .map((a) => a.trim())
+        .filter(Boolean);
+      if (answers.length < 2 || new Set(answers).size !== answers.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["choices"],
+          message: "List at least two different answers, separated by commas.",
+        });
+      }
+    }
+  });
+export type ParameterRow = z.infer<typeof parameterRowSchema>;
+
+export function toParameterBody(row: ParameterRow): NewParameterBody {
+  if (row.value_type === "choice") {
+    return {
+      code: row.code,
+      name: row.name,
+      value_type: "choice",
+      choices: row.choices
+        .split(",")
+        .map((a) => a.trim())
+        .filter(Boolean),
+    };
+  }
+  if (row.value_type === "text") return { code: row.code, name: row.name, value_type: "text" };
+  return {
+    code: row.code,
+    name: row.name,
+    value_type: "numeric",
+    decimals: Number(row.decimals),
+    ...(row.unit && { unit: row.unit }),
+  };
+}
+
+export const emptyParameterRow: ParameterRow = {
+  code: "",
+  name: "",
+  value_type: "numeric",
+  unit: "",
+  decimals: "0",
+  choices: "",
+};
+
+export const addTestSchema = z
+  .object({
+    section: z.string().refine((v) => v !== "", "Choose the section."),
+    code: codeField("test"),
+    name: z.string().trim().min(1, "Name the test.").max(200),
+    specimen: z.string().refine((v) => v !== "", "Choose the specimen, or add a new one."),
+    specimen_name: z.string().trim().max(100),
+    specimen_container: z.string().trim().max(100),
+    tat_minutes: z
+      .string()
+      .trim()
+      .regex(/^\d{1,5}$/, "Turnaround in minutes.")
+      .refine((v) => Number(v) >= 1 && Number(v) <= 43200, "Between 1 minute and 30 days."),
+    price: z
+      .string()
+      .trim()
+      .refine(
+        (v) => v === "" || /^₦?\s*[\d,]{1,12}(\.\d{1,2})?$/.test(v),
+        "An amount in naira, like 2500. Or leave it empty to set it later.",
+      ),
+    parameters: z.array(parameterRowSchema).min(1, "Add at least one result field."),
+  })
+  .superRefine((values, ctx) => {
+    if (values.specimen === "new") {
+      if (!values.specimen_name) {
+        ctx.addIssue({ code: "custom", path: ["specimen_name"], message: "Name the specimen." });
+      }
+      if (!values.specimen_container) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["specimen_container"],
+          message: "Name the container.",
+        });
+      }
+    }
+  });
+export type AddTestForm = z.input<typeof addTestSchema>;

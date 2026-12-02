@@ -323,3 +323,135 @@ def test_numbers_keep_their_precision(
         {"p": parameter_id},
     ).scalar()
     assert low == Decimal("0.1234")
+
+
+# ── Labs add their own tests (decision 032) ──────────────────────────────
+FBC = {
+    "section": "haematology",
+    "code": "fbc",
+    "name": "Full blood count",
+    "new_specimen": {"name": "Whole blood", "container": "EDTA (purple top)"},
+    "tat_minutes": 120,
+    "price_kobo": 500000,
+    "parameters": [
+        {"code": "hb", "name": "Haemoglobin", "unit": "g/dL", "decimals": 1},
+        {"code": "WBC", "name": "White cells", "unit": "x10^9/L", "decimals": 1},
+    ],
+}
+
+
+def test_a_manager_adds_a_test_in_any_section_the_lab_runs(
+    client: TestClient, db: Connection, manager: dict[str, str]
+) -> None:
+    response = client.post("/v1/catalogue/tests", json=FBC, headers=manager | _key("fbc"))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["code"], body["section"], body["specimen"]) == (
+        "FBC",
+        "haematology",
+        "Whole blood",
+    )
+    assert [p["code"] for p in body["parameters"]] == ["HB", "WBC"]  # capitals
+    assert body["parameters"][0]["ranges"] == []  # set next, in the editor
+    assert _actions(db, "catalogue.test_added") == 1
+    specimens = client.get("/v1/catalogue/specimens", headers=manager).json()
+    assert {s["code"] for s in specimens} == {"WHOLE_BLOOD"}
+
+
+def test_choice_fields_list_their_answers(client: TestClient, manager: dict[str, str]) -> None:
+    group = {
+        "section": "haematology",
+        "code": "BGRP",
+        "name": "Blood group",
+        "new_specimen": {"name": "Whole blood", "container": "EDTA"},
+        "tat_minutes": 60,
+        "parameters": [
+            {
+                "code": "ABO",
+                "name": "Blood group",
+                "value_type": "choice",
+                "choices": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+                "unit": "ignored",
+            },
+        ],
+    }
+    body = client.post("/v1/catalogue/tests", json=group, headers=manager).json()
+    field = body["parameters"][0]
+    assert field["value_type"] == "choice"
+    assert field["choices"][-1] == "O-"
+    assert field["unit"] is None  # units belong to numbers only
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        ({"section": "microbiology"}, "section_off"),  # not switched on in this lab
+        ({"parameters": []}, "validation_error"),
+        (
+            {"parameters": [{"code": "A", "name": "A"}, {"code": "a", "name": "B"}]},
+            "validation_error",
+        ),
+        ({"specimen_type_id": "01936f3e-0000-7000-8000-00000000dead"}, "validation_error"),  # both
+        (
+            {
+                "parameters": [
+                    {"code": "X", "name": "X", "value_type": "choice", "choices": ["only"]}
+                ]
+            },
+            "validation_error",
+        ),
+    ],
+)
+def test_adding_a_test_refuses_what_makes_no_sense(
+    client: TestClient, manager: dict[str, str], change: dict[str, object], code: str
+) -> None:
+    response = client.post("/v1/catalogue/tests", json=FBC | change, headers=manager)
+    assert response.status_code in (409, 422)
+    assert response.json()["code"] == code
+
+
+def test_codes_are_unique_in_a_lab(client: TestClient, manager: dict[str, str]) -> None:
+    _load(client, manager)
+    response = client.post(
+        "/v1/catalogue/tests", json=FBC | {"code": "eucr", "section": "chem_path"}, headers=manager
+    )
+    assert response.json()["code"] == "code_taken"
+
+
+def test_only_a_manager_adds_tests(
+    client: TestClient, manager: dict[str, str], front_desk: dict[str, str]
+) -> None:
+    assert client.post("/v1/catalogue/tests", json=FBC, headers=front_desk).status_code == 403
+
+
+def test_a_result_field_can_be_added_to_any_test(
+    client: TestClient, db: Connection, manager: dict[str, str]
+) -> None:
+    _load(client, manager)
+    test_id = _test_id(client, manager, "LFT")
+    url = f"/v1/catalogue/tests/{test_id}/parameters"
+
+    added = client.post(url, json={"code": "ldh", "name": "LDH", "unit": "U/L"}, headers=manager)
+    again = client.post(url, json={"code": "LDH", "name": "LDH again"}, headers=manager)
+
+    assert [p["code"] for p in added.json()["parameters"]][-1] == "LDH"
+    assert again.json()["code"] == "code_taken"
+    assert _actions(db, "catalogue.parameter_added") == 1
+
+
+def test_an_added_test_can_be_requested_once_priced(
+    client: TestClient, db: Connection, lab: UUID, manager: dict[str, str]
+) -> None:
+    fbc = client.post("/v1/catalogue/tests", json=FBC, headers=manager).json()
+    desk_user = make_user(db, lab, "desk@demo-lab.example", roles=("front_desk",), sections=())
+    desk = session_headers(db, lab, desk_user, ("front_desk",))
+    patient = client.post(
+        "/v1/patients",
+        json={"surname": "Bello", "other_names": "Musa", "sex": "M", "date_of_birth": "1980-01-01"},
+        headers=desk,
+    ).json()
+    made = client.post(
+        "/v1/requests", json={"patient_id": patient["id"], "test_ids": [fbc["id"]]}, headers=desk
+    )
+    assert made.json()["amount_kobo"] == 500000

@@ -7,12 +7,14 @@ the old one. Results copy their unit and ranges when entered (Stage 7), so editi
 the catalogue never changes a reported result.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import lab_transaction
@@ -32,11 +34,15 @@ from app.modules.catalogue.models import (
     ValueType,
 )
 from app.modules.catalogue.schemas import (
+    AddTestRequest,
     DefaultsLoaded,
+    NewParameter,
+    NewSpecimen,
     ParameterOut,
     RangeIn,
     RangeOut,
     ReplaceRangesRequest,
+    SpecimenOut,
     TestDetail,
     TestSummary,
     UpdateParameterRequest,
@@ -149,6 +155,7 @@ async def _detail(session: AsyncSession, test_id: UUID) -> TestDetail:
                 decimals=p.decimals,
                 value_type=p.value_type,
                 formula=p.formula,
+                choices=p.choices,
                 ranges=[_range_out(r) for r in ranges[p.id]],
             )
             for p in params
@@ -478,3 +485,149 @@ async def requestable_tests(session: AsyncSession, test_ids: list[UUID]) -> list
             )
         )
     return result
+
+
+# ── Labs add their own tests (decision 032) ──────────────────────────────
+def code_taken(what: str) -> AppError:
+    return AppError(409, "code_taken", f"This lab already has {what} with that code.", "code")
+
+
+async def list_specimens(claims: AccessClaims) -> list[SpecimenOut]:
+    async with lab_transaction(claims.lab_id) as session:
+        rows = await repository.specimen_types(session)
+    return [SpecimenOut(id=s.id, code=s.code, name=s.name, container=s.container) for s in rows]
+
+
+async def _new_specimen(session: AsyncSession, lab_id: UUID, spec: NewSpecimen) -> SpecimenType:
+    """A specimen type from a name: its code is the name in capitals ("Whole blood" →
+    WHOLE_BLOOD), with a number added if that's taken."""
+    base = re.sub(r"[^A-Z0-9]+", "_", spec.name.upper()).strip("_")[:16] or "SPECIMEN"
+    code, n = base, 2
+    while await repository.specimen_by_code(session, code) is not None:
+        code, n = f"{base}_{n}", n + 1
+    row = SpecimenType(
+        id=uuid7(),
+        lab_id=lab_id,
+        code=code,
+        name=spec.name.strip(),
+        container=spec.container.strip(),
+    )
+    await repository.add(session, row)
+    return row
+
+
+def _parameter(lab_id: UUID, test_id: UUID, p: NewParameter, sort: int) -> Parameter:
+    return Parameter(
+        id=uuid7(),
+        lab_id=lab_id,
+        test_id=test_id,
+        code=p.code,
+        name=p.name.strip(),
+        unit=p.unit.strip() if p.unit else None,
+        decimals=p.decimals,
+        value_type=p.value_type,
+        choices=p.choices,
+        sort=sort,
+    )
+
+
+async def add_test(
+    claims: AccessClaims, body: AddTestRequest, key: str | None, client: "ClientInfo"
+) -> TestDetail | dict[str, Any]:
+    """A test the lab runs that Aliquot's defaults don't have, in any section the lab
+    has switched on. Ranges are set next, in the editor."""
+
+    async def action() -> TestDetail:
+        if body.section not in await tenants.enabled_sections(session, claims.lab_id):
+            raise AppError(
+                422, "section_off", "That section isn't switched on for this lab.", "section"
+            )
+        if await repository.test_by_code(session, body.code) is not None:
+            raise code_taken("a test")
+        if body.new_specimen is not None:
+            specimen = await _new_specimen(session, claims.lab_id, body.new_specimen)
+        else:
+            found = (
+                await repository.get_specimen(session, body.specimen_type_id)
+                if body.specimen_type_id is not None
+                else None
+            )
+            if found is None:
+                raise AppError(
+                    404, "specimen_not_found", "We couldn't find that specimen type.", "specimen"
+                )
+            specimen = found
+        test_id = uuid7()
+        await repository.add(
+            session,
+            Test(
+                id=test_id,
+                lab_id=claims.lab_id,
+                section=body.section,
+                code=body.code,
+                name=body.name.strip(),
+                specimen_type_id=specimen.id,
+                price_kobo=body.price_kobo,
+                tat_minutes=body.tat_minutes,
+                sort=await repository.last_sort(session) + 1,
+                updated_by=claims.user_id,
+            ),
+        )
+        for sort, p in enumerate(body.parameters):
+            await repository.add(session, _parameter(claims.lab_id, test_id, p, sort))
+        await _audit(
+            session,
+            claims,
+            client,
+            "catalogue.test_added",
+            "test",
+            test_id,
+            after={
+                "code": body.code,
+                "name": body.name.strip(),
+                "section": body.section.value,
+                "fields": [p.code for p in body.parameters],
+                "price_kobo": body.price_kobo,
+            },
+        )
+        return await _detail(session, test_id)
+
+    fingerprint = request_hash(["add_test", body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        try:
+            return await idempotency.run_once(session, claims, key, fingerprint, action)
+        except IntegrityError as error:  # the same code added twice at the same moment
+            raise code_taken("a test") from error
+
+
+async def add_parameter(
+    claims: AccessClaims,
+    test_id: UUID,
+    body: NewParameter,
+    key: str | None,
+    client: "ClientInfo",
+) -> TestDetail | dict[str, Any]:
+    """Another result field on an existing test (e.g. a new analyser reports more)."""
+
+    async def action() -> TestDetail:
+        test = await repository.get_test(session, test_id, lock=True)
+        if test is None:
+            raise test_not_found()
+        existing = await repository.parameters(session, test_id)
+        if any(p.code == body.code for p in existing):
+            raise code_taken("a result field on this test")
+        await repository.add(session, _parameter(claims.lab_id, test_id, body, len(existing)))
+        await _audit(
+            session,
+            claims,
+            client,
+            "catalogue.parameter_added",
+            "test",
+            test_id,
+            after={"code": body.code, "name": body.name.strip(), "type": body.value_type.value},
+        )
+        return await _detail(session, test_id)
+
+    fingerprint = request_hash(["add_parameter", str(test_id), body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
