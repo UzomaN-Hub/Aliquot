@@ -29,7 +29,7 @@ const errorBody = z.object({
 });
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PUT" | "PATCH";
   body?: unknown;
   headers?: Record<string, string>;
   accessToken?: string;

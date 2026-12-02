@@ -47,6 +47,9 @@ type FieldProps = {
   /** Line fields only: the field's number in the form ("01"), read by eye, not aloud. */
   index?: number;
   className?: string;
+  /** Inside a table whose header already names the column: the label is read aloud
+   *  by screen readers but not shown. */
+  hideLabel?: boolean;
   children: ReactNode;
 };
 
@@ -58,6 +61,7 @@ export function Field({
   look = "box",
   index,
   className,
+  hideLabel = false,
   children,
 }: FieldProps) {
   const id = useId();
@@ -84,7 +88,10 @@ export function Field({
           </label>
         </div>
       ) : (
-        <label htmlFor={id} className="text-body font-medium text-ink">
+        <label
+          htmlFor={id}
+          className={cn("text-body font-medium text-ink", hideLabel && "sr-only")}
+        >
           {label}
           {optional && <span className="font-normal text-ink-muted"> (optional)</span>}
         </label>
