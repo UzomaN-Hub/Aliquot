@@ -98,3 +98,40 @@ def make_admin(
         },
     )
     return admin_id
+
+
+def session_headers(
+    db: Connection, lab_id: UUID, user_id: UUID, roles: tuple[str, ...]
+) -> dict[str, str]:
+    """A live session for `user_id` and the Authorization header for it, skipping
+    sign-in and 2FA. For tests of signed-in routes."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.core.security import AccessClaims, create_access_token
+
+    session_id = uuid7()
+    db.execute(
+        text(
+            "INSERT INTO sessions (id, lab_id, user_id, family_id, refresh_token_hash, expires_at) "
+            "VALUES (:id, :lab, :user, :id, :hash, :exp)"
+        ),
+        {
+            "id": session_id,
+            "lab": lab_id,
+            "user": user_id,
+            "hash": f"test-{session_id}",
+            "exp": datetime.now(UTC) + timedelta(days=1),
+        },
+    )
+    claims = AccessClaims(
+        user_id=user_id, lab_id=lab_id, session_id=session_id, roles=roles, sections=()
+    )
+    return {"Authorization": f"Bearer {create_access_token(claims)}"}
+
+
+def enable_sections(db: Connection, lab_id: UUID, *sections: str) -> None:
+    for section in sections:
+        db.execute(
+            text("INSERT INTO lab_sections (lab_id, section) VALUES (:l, :s)"),
+            {"l": lab_id, "s": section},
+        )
