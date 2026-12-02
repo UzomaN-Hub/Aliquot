@@ -222,7 +222,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # 35, not 25: a slow Ubuntu mirror once ate the whole budget before a test ran.
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17-alpine
@@ -292,6 +293,14 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}
+
+      # The runner's regional Ubuntu mirror has crawled (20+ minutes for the browsers'
+      # system libraries). Use the Azure mirror GitHub's runners normally use, and
+      # retry a dropped download instead of failing.
+      - name: Use a fast Ubuntu mirror
+        run: |
+          sudo sed -i -E 's#http://[a-z0-9.-]*archive\.ubuntu\.com#http://azure.archive.ubuntu.com#g' /etc/apt/sources.list.d/ubuntu.sources
+          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries > /dev/null
 
       - name: Install browsers and their system libraries
         working-directory: apps/web
