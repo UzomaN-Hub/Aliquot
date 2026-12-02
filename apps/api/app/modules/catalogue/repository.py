@@ -104,3 +104,15 @@ async def tests_by_id(session: AsyncSession, test_ids: list[UUID]) -> list[Test]
     if not test_ids:
         return []
     return list(await session.scalars(select(Test).where(Test.id.in_(test_ids))))
+
+
+async def specimen_by_code(session: AsyncSession, code: str) -> SpecimenType | None:
+    return await session.scalar(select(SpecimenType).where(SpecimenType.code == code))
+
+
+async def test_by_code(session: AsyncSession, code: str) -> Test | None:
+    return await session.scalar(select(Test).where(Test.code == code))
+
+
+async def last_sort(session: AsyncSession) -> int:
+    return int(await session.scalar(select(func.coalesce(func.max(Test.sort), 0))) or 0)

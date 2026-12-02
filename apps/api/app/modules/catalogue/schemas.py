@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.core.enums import Section
 from app.modules.catalogue.models import RangeSex, ValueType
@@ -40,6 +40,7 @@ class ParameterOut(BaseModel):
     decimals: int
     value_type: ValueType
     formula: str | None = Field(description="Set for calculated values; not typed in.")
+    choices: list[str] | None = Field(default=None, description="The answers of a choice field.")
     ranges: list[RangeOut]
 
 
@@ -82,3 +83,67 @@ class ReplaceRangesRequest(BaseModel):
     """The parameter's full set of ranges. The current set is retired, not deleted."""
 
     ranges: list[RangeIn] = Field(max_length=20)
+
+
+# ── Labs add their own tests (decision 032) ──────────────────────────────
+CODE_PATTERN = r"^[A-Za-z0-9_]{1,20}$"
+
+
+class SpecimenOut(BaseModel):
+    id: UUID
+    code: str
+    name: str
+    container: str
+
+
+class NewSpecimen(BaseModel):
+    name: str = Field(min_length=1, max_length=100, description="e.g. Whole blood")
+    container: str = Field(min_length=1, max_length=100, description="e.g. EDTA (purple top)")
+
+
+class NewParameter(BaseModel):
+    code: str = Field(pattern=CODE_PATTERN, description="Short, e.g. HB. Stored in capitals.")
+    name: str = Field(min_length=1, max_length=200)
+    unit: str | None = Field(default=None, min_length=1, max_length=30)
+    decimals: int = Field(default=0, ge=0, le=4)
+    value_type: ValueType = ValueType.NUMERIC
+    choices: list[str] | None = Field(
+        default=None, max_length=30, description="Only for `choice`: the allowed answers."
+    )
+
+    @model_validator(mode="after")
+    def _choices_fit(self) -> "NewParameter":
+        self.code = self.code.upper()
+        if self.value_type is ValueType.CHOICE:
+            cleaned = [c.strip() for c in self.choices or [] if c.strip()]
+            if len(cleaned) < 2 or len(set(cleaned)) != len(cleaned):
+                raise ValueError("A choice field needs at least two different answers.")
+            if any(len(c) > 50 for c in cleaned):
+                raise ValueError("Each answer must be 50 characters or fewer.")
+            self.choices = cleaned
+        elif self.choices:
+            raise ValueError("Only a choice field has a list of answers.")
+        if self.value_type is not ValueType.NUMERIC:
+            self.unit, self.decimals = None, 0
+        return self
+
+
+class AddTestRequest(BaseModel):
+    section: Section
+    code: str = Field(pattern=CODE_PATTERN, description="Short, e.g. FBC. Stored in capitals.")
+    name: str = Field(min_length=1, max_length=200)
+    specimen_type_id: UUID | None = None
+    new_specimen: NewSpecimen | None = None
+    tat_minutes: int = Field(ge=1, le=43_200)
+    price_kobo: int | None = Field(default=None, ge=0, le=100_000_000_00)
+    parameters: list[NewParameter] = Field(min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def _one_specimen(self) -> "AddTestRequest":
+        self.code = self.code.upper()
+        if (self.specimen_type_id is None) == (self.new_specimen is None):
+            raise ValueError("Choose a specimen type, or add a new one (not both).")
+        codes = [p.code for p in self.parameters]
+        if len(set(codes)) != len(codes):
+            raise ValueError("Each result field needs its own code.")
+        return self

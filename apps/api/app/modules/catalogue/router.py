@@ -8,8 +8,11 @@ from fastapi import APIRouter, Request
 from app.modules.auth.dependencies import CurrentUser, ManagerOnly, client_info
 from app.modules.catalogue import service
 from app.modules.catalogue.schemas import (
+    AddTestRequest,
     DefaultsLoaded,
+    NewParameter,
     ReplaceRangesRequest,
+    SpecimenOut,
     TestDetail,
     TestSummary,
     UpdateParameterRequest,
@@ -71,3 +74,26 @@ async def replace_ranges(
     key: IdempotencyKey,
 ) -> TestDetail | dict[str, Any]:
     return await service.replace_ranges(claims, parameter_id, body, key, client_info(request))
+
+
+@router.get("/specimens", summary="The lab's specimen types")
+async def list_specimens(claims: CurrentUser) -> list[SpecimenOut]:
+    return await service.list_specimens(claims)
+
+
+@router.post("/tests", summary="Add a test the lab runs (any section it has switched on)")
+async def add_test(
+    body: AddTestRequest, request: Request, claims: ManagerOnly, key: IdempotencyKey
+) -> TestDetail | dict[str, Any]:
+    return await service.add_test(claims, body, key, client_info(request))
+
+
+@router.post("/tests/{test_id}/parameters", summary="Add a result field to a test")
+async def add_parameter(
+    test_id: UUID,
+    body: NewParameter,
+    request: Request,
+    claims: ManagerOnly,
+    key: IdempotencyKey,
+) -> TestDetail | dict[str, Any]:
+    return await service.add_parameter(claims, test_id, body, key, client_info(request))

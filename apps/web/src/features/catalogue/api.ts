@@ -3,7 +3,15 @@ import { z } from "zod";
 import { withLabToken } from "@/features/auth/api";
 import { apiRequest } from "@/lib/api/client";
 
-import { defaultsLoadedSchema, testDetailSchema, testSummarySchema, type Range } from "./schemas";
+import {
+  defaultsLoadedSchema,
+  specimenSchema,
+  testDetailSchema,
+  testSummarySchema,
+  type AddTestBody,
+  type NewParameterBody,
+  type Range,
+} from "./schemas";
 
 const keyHeader = (idempotencyKey: string) => ({ "Idempotency-Key": idempotencyKey });
 
@@ -67,5 +75,30 @@ export const replaceRanges = (lab: string, parameterId: string, ranges: Range[],
       accessToken: token,
       headers: keyHeader(key),
       body: { ranges },
+    }),
+  );
+
+export const listSpecimens = (lab: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest("/catalogue/specimens", z.array(specimenSchema), { accessToken: token }),
+  );
+
+export const addTest = (lab: string, body: AddTestBody, key: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest("/catalogue/tests", testDetailSchema, {
+      method: "POST",
+      accessToken: token,
+      headers: keyHeader(key),
+      body,
+    }),
+  );
+
+export const addParameter = (lab: string, testId: string, body: NewParameterBody, key: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/catalogue/tests/${testId}/parameters`, testDetailSchema, {
+      method: "POST",
+      accessToken: token,
+      headers: keyHeader(key),
+      body,
     }),
   );

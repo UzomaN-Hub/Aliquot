@@ -32,18 +32,25 @@ export function CatalogueList() {
 
   return (
     <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-1">
-        <p className="text-body text-ink-muted">{session?.lab.name}</p>
-        <h1 className="text-display font-medium">
-          {tests.isSuccess && all.length > 0
-            ? `${all.length} ${all.length === 1 ? "test" : "tests"}`
-            : "Test catalogue"}
-        </h1>
-        {unpriced > 0 && (
-          <p className="font-semibold text-eosin-text">
-            {unpriced} {unpriced === 1 ? "test has" : "tests have"} no price yet. Front desk can
-            only request priced tests.
-          </p>
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="flex flex-col gap-1">
+          <p className="text-body text-ink-muted">{session?.lab.name}</p>
+          <h1 className="text-display font-medium">
+            {tests.isSuccess && all.length > 0
+              ? `${all.length} ${all.length === 1 ? "test" : "tests"}`
+              : "Test catalogue"}
+          </h1>
+          {unpriced > 0 && (
+            <p className="font-semibold text-eosin-text">
+              {unpriced} {unpriced === 1 ? "test has" : "tests have"} no price yet. Front desk can
+              only request priced tests.
+            </p>
+          )}
+        </div>
+        {isManager && all.length > 0 && (
+          <Button asChild>
+            <Link href={`/l/${lab}/catalogue/new`}>Add a test</Link>
+          </Button>
         )}
       </div>
 
@@ -146,13 +153,22 @@ function Empty({ lab, isManager }: { lab: string; isManager: boolean }) {
     <div className="flex max-w-2xl flex-col items-start gap-5 border-y border-hairline py-12">
       <p className="text-body-lg text-ink-secondary">
         {isManager
-          ? "No tests yet. Start from Aliquot's default Chemical Pathology tests: E/U/Cr, LFT, lipid profile, FBS, RBS and uric acid. Then set your prices and check every reference range against your own analysers before reporting patients."
+          ? "No tests yet. Start from Aliquot's default Chemical Pathology tests (E/U/Cr, LFT, lipid profile, FBS, RBS, uric acid), or add your own in any section. Then set your prices and check every reference range against your own analysers before reporting patients."
           : "No tests yet. Your lab manager sets up the catalogue."}
       </p>
       {isManager && (
-        <Button pending={load.isPending} pendingLabel="Copying tests…" onClick={() => void start()}>
-          Copy the default tests
-        </Button>
+        <div className="flex flex-wrap items-center gap-6">
+          <Button
+            pending={load.isPending}
+            pendingLabel="Copying tests…"
+            onClick={() => void start()}
+          >
+            Copy the default tests
+          </Button>
+          <Button variant="link" asChild>
+            <Link href={`/l/${lab}/catalogue/new`}>Or add your own test</Link>
+          </Button>
+        </div>
       )}
       <FormError message={error} />
     </div>

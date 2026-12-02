@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, useWatch, type UseFormRegister } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/choice";
@@ -18,15 +18,21 @@ import { formatKobo, koboToNairaInput, nairaToKobo } from "@/lib/format/money";
 import { useSessionStore } from "@/stores/session";
 
 import type { TestChanges } from "../api";
+import { ParameterFields } from "./parameter-fields";
 import {
   newIdempotencyKey,
+  useAddParameter,
   useReplaceRanges,
   useTest,
   useUpdateParameter,
   useUpdateTest,
 } from "../queries";
 import {
+  emptyParameterRow,
   formulaLabels,
+  parameterRowSchema,
+  toParameterBody,
+  type ParameterRow,
   parameterFormSchema,
   rangesFormSchema,
   testFormSchema,
@@ -102,6 +108,7 @@ export function TestEditor({ id }: { id: string }) {
             never alter a reported result.
           </p>
         </div>
+        {canEdit && <AddResultField lab={lab} testId={data.id} />}
         <div className="stagger flex flex-col">
           {data.parameters.map((parameter) => (
             <ParameterBlock
@@ -223,8 +230,11 @@ function ParameterBlock({
             <span className="font-mono text-caption text-ink-muted">{parameter.code}</span>
           </h3>
           <p className="text-body text-ink-secondary">
-            {parameter.unit ?? "No unit"} · {parameter.decimals}{" "}
-            {parameter.decimals === 1 ? "decimal place" : "decimal places"}
+            {numeric
+              ? `${parameter.unit ?? "No unit"} · ${parameter.decimals} ${parameter.decimals === 1 ? "decimal place" : "decimal places"}`
+              : parameter.value_type === "choice"
+                ? "One of a list"
+                : "Free text"}
             {parameter.formula && ` · ${formulaLabels[parameter.formula] ?? "Calculated"}`}
           </p>
         </div>
@@ -236,6 +246,15 @@ function ParameterBlock({
         )}
       </div>
       {numeric && <RangesTable ranges={parameter.ranges} decimals={parameter.decimals} />}
+      {parameter.value_type === "choice" && (
+        <p className="text-body">
+          <span className="text-ink-muted">Answers: </span>
+          {(parameter.choices ?? []).join(" · ")}
+        </p>
+      )}
+      {parameter.value_type === "text" && (
+        <p className="text-body text-ink-muted">Free text: no range or flag.</p>
+      )}
     </article>
   );
 }
@@ -618,5 +637,78 @@ function EditorSkeleton() {
         ))}
       </div>
     </SkeletonGroup>
+  );
+}
+
+/** Another result field on this test (decision 032). */
+function AddResultField({ lab, testId }: { lab: string; testId: string }) {
+  const [open, setOpen] = useState(false);
+  const add = useAddParameter(lab, testId);
+  const [formError, setFormError] = useState<string | null>(null);
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<ParameterRow>({
+    resolver: zodResolver(parameterRowSchema),
+    mode: "onSubmit",
+    defaultValues: emptyParameterRow,
+  });
+  const valueType = useWatch({ control, name: "value_type" });
+
+  function close(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      reset(emptyParameterRow);
+      setFormError(null);
+    }
+  }
+
+  async function onSubmit(values: ParameterRow) {
+    setFormError(null);
+    try {
+      await add.mutateAsync({ values: toParameterBody(values), key: newIdempotencyKey() });
+      close(false);
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.field === "code") setError("code", { message: apiError.message });
+      else setFormError(apiError.message);
+    }
+  }
+
+  return (
+    <>
+      <Button variant="link" className="self-start" onClick={() => setOpen(true)}>
+        Add a result field
+      </Button>
+      <Modal
+        open={open}
+        onOpenChange={close}
+        size="wide"
+        title="Add a result field"
+        description="What the bench will enter for this test. Set its ranges after adding it."
+      >
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+          <FormError message={formError} />
+          <ParameterFields
+            register={register as unknown as UseFormRegister<Record<string, unknown>>}
+            prefix=""
+            valueType={valueType}
+            errors={errors}
+          />
+          <div className="flex items-center gap-6">
+            <Button type="submit" size="lg" pending={isSubmitting} pendingLabel="Adding…">
+              Add field
+            </Button>
+            <Button variant="link" onClick={() => close(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </>
   );
 }
