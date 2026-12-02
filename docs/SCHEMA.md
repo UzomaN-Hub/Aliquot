@@ -51,7 +51,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **rejection_reasons** — lab_id, label
 
 ## 4. Patients & doctors
-- **patients** — id, lab_id, hospital_no (unique per lab), surname, other_names, sex, date_of_birth, phone, email, address, consent_at, merged_into_id
+- **patients** — id, lab_id, hospital_no (unique per lab when set), surname, other_names, sex (`M`/`F`), date_of_birth, dob_estimated, phone *(digits with country code)*, email, address, search_name *(generated, trigram-indexed)*, merged_into_id, created_by, updated_by *(decision 029; consent_at arrives with delivery)*
 - **doctors** — id, lab_id, name, phone, facility, ward_or_clinic
 
 *A person seen at two labs is two separate patients. Labs never share patient records.*

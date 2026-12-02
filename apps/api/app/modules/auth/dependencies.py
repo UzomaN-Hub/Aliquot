@@ -47,6 +47,16 @@ async def manager_only(claims: CurrentUser) -> AccessClaims:
 ManagerOnly = Annotated[AccessClaims, Depends(manager_only)]
 
 
+async def front_desk_only(claims: CurrentUser) -> AccessClaims:
+    """Registering patients and requests (ROLES.md: Front Desk only, not Managers)."""
+    if Role.FRONT_DESK not in claims.roles:
+        raise AppError(403, "not_allowed", "Only Front Desk staff can do this.")
+    return claims
+
+
+FrontDeskOnly = Annotated[AccessClaims, Depends(front_desk_only)]
+
+
 async def require_csrf_header(
     x_csrf_protection: Annotated[str | None, Header()] = None,
 ) -> None:
