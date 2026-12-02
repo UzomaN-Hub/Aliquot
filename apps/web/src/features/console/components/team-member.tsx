@@ -20,7 +20,7 @@ import type { TeamAction } from "../api";
 import { newIdempotencyKey, useChangeTeamMember, useResendInvite, useTeamMember } from "../queries";
 import { reasonSchema, type ReasonValues, type TeamMember as Member } from "../schemas";
 import { teamStatus } from "../team-status";
-import { OneTimeLink } from "./one-time-link";
+import { OneTimeLink } from "@/components/patterns/one-time-link";
 import { toneClass } from "./team-list";
 
 /** A super-admin's profile (decision 019): who they are, their state, what can be done. */

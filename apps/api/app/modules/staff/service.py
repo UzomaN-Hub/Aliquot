@@ -339,6 +339,11 @@ async def list_staff(claims: AccessClaims) -> list[StaffMemberResponse]:
     ]
 
 
+async def assignable_sections(claims: AccessClaims) -> list[Section]:
+    async with lab_transaction(claims.lab_id) as session:
+        return await tenants.enabled_sections(session, claims.lab_id)
+
+
 async def get_member(claims: AccessClaims, user_id: UUID) -> StaffMemberResponse:
     async with lab_transaction(claims.lab_id) as session:
         return await _member(session, user_id)

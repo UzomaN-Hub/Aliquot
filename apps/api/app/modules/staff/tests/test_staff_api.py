@@ -345,3 +345,19 @@ def test_a_new_link_is_only_for_people_who_have_not_joined(
 ) -> None:
     response = client.post(f"/v1/staff/{scientist}/invite-link", headers=as_manager)
     assert response.json()["code"] == "not_invited"
+
+
+def test_the_form_offers_only_the_labs_sections(
+    client: TestClient, as_manager: dict[str, str]
+) -> None:
+    sections = client.get("/v1/staff/sections", headers=as_manager).json()
+    assert sections == ["chem_path", "haematology"]
+
+
+def test_the_list_puts_active_people_first(
+    client: TestClient, db: Connection, lab: UUID, as_manager: dict[str, str]
+) -> None:
+    make_user(db, lab, "aaron@demo-lab.example", status="deactivated")
+    make_user(db, lab, "abby@demo-lab.example", status="invited", password_hash=None)
+    statuses = [p["status"] for p in client.get("/v1/staff", headers=as_manager).json()]
+    assert statuses == ["active", "invited", "deactivated"]

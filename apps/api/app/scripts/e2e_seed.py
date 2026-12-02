@@ -8,6 +8,8 @@ Same as dev_db (migrate, role passwords, Tavnit Labs) plus, per browser:
 - an "account" admin, also with a known secret, for My account (e2e/console-account.spec.ts).
   Re-running signs out its old sessions and cancels its unused recovery codes, since the
   test changes its password, codes and phone;
+- a Tavnit Labs Manager with 2FA on and a known secret (e2e/lab-staff.spec.ts), who
+  invites, edits and deactivates staff;
 - a Tavnit Labs Manager with no 2FA (e2e/lab-two-step.spec.ts), so each browser sets up
   two-step sign-in, saves recovery codes and signs in with one. Re-running turns it off
   again, signs out its sessions and cancels its codes.
@@ -32,6 +34,8 @@ BROWSERS = ("chromium", "firefox", "webkit")
 E2E_ADMIN_PASSWORD = "e2e-admin-password-2026"  # noqa: S105  # fictional, test-only
 # A test-only authenticator secret (base32), the same in e2e/console-team.spec.ts.
 E2E_TEAM_TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # noqa: S105  # fictional, test-only
+# The same in e2e/lab-staff.spec.ts: a Tavnit Manager who signs in straight to Staff.
+E2E_STAFF_TOTP_SECRET = "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"  # noqa: S105  # fictional, test-only
 # The same in e2e/console-account.spec.ts.
 E2E_ACCOUNT_TOTP_SECRET = "KRUGS4ZANFZSAYJAORSXG5BAONSWG4TF"  # noqa: S105  # fictional, test-only
 
@@ -86,6 +90,13 @@ def main() -> None:
             )
             _seed_account_admin(connection, browser, password_hash)
             _seed_lab_manager(connection, browser, staff_hash)
+            _seed_lab_manager(
+                connection,
+                browser,
+                staff_hash,
+                prefix="e2e-staff-manager",
+                totp_secret=E2E_STAFF_TOTP_SECRET,
+            )
     engine.dispose()
     print("E2E database ready: Tavnit Labs + three console admins and a Manager per browser.")
 
@@ -128,19 +139,34 @@ def _seed_account_admin(connection: Connection, browser: str, password_hash: str
     )
 
 
-def _seed_lab_manager(connection: Connection, browser: str, password_hash: str) -> None:
-    """A Tavnit Manager back at the start: password set, two-step sign-in off, no live
-    sessions or recovery codes. Runs as the owner, so RLS doesn't apply here."""
-    params = {"email": f"e2e-manager-{browser}@tavnit-labs.example", "slug": LAB_SLUG}
+def _seed_lab_manager(
+    connection: Connection,
+    browser: str,
+    password_hash: str,
+    *,
+    prefix: str = "e2e-manager",
+    totp_secret: str | None = None,
+) -> None:
+    """A Tavnit Manager back at the start: password set, two-step sign-in off (or on with
+    a secret the tests know), no live sessions or recovery codes. Runs as the owner, so
+    RLS doesn't apply here."""
+    params = {"email": f"{prefix}-{browser}@tavnit-labs.example", "slug": LAB_SLUG}
     connection.execute(
         text(
-            "INSERT INTO users (id, lab_id, full_name, email, password_hash, status) "
-            "SELECT :id, id, :name, :email, :hash, 'active' FROM labs WHERE slug = :slug "
+            "INSERT INTO users (id, lab_id, full_name, email, password_hash, status, "
+            "totp_secret_enc) "
+            "SELECT :id, id, :name, :email, :hash, 'active', :secret FROM labs WHERE slug = :slug "
             "ON CONFLICT (lab_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash, "
-            "status = 'active', totp_secret_enc = NULL, totp_last_step = NULL, "
-            "totp_failed_attempts = 0, totp_locked_until = NULL"
+            "status = 'active', totp_secret_enc = EXCLUDED.totp_secret_enc, "
+            "totp_last_step = NULL, totp_failed_attempts = 0, totp_locked_until = NULL"
         ),
-        params | {"id": uuid7(), "name": f"E2E Manager {browser.title()}", "hash": password_hash},
+        params
+        | {
+            "id": uuid7(),
+            "name": f"E2E {'Staff ' if totp_secret else ''}Manager {browser.title()}",
+            "hash": password_hash,
+            "secret": encrypt_secret(totp_secret) if totp_secret else None,
+        },
     )
     connection.execute(
         text(

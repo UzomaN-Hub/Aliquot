@@ -8,6 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
+from app.core.enums import Section
 from app.modules.auth.dependencies import ManagerOnly, client_info
 from app.modules.idempotency.dependencies import IdempotencyKey
 from app.modules.staff import service
@@ -25,6 +26,11 @@ router = APIRouter(prefix="/v1/staff", tags=["staff"])
 @router.get("", summary="Everyone in the lab")
 async def list_staff(claims: ManagerOnly) -> list[StaffMemberResponse]:
     return await service.list_staff(claims)
+
+
+@router.get("/sections", summary="The sections this lab runs (what staff can be assigned to)")
+async def assignable_sections(claims: ManagerOnly) -> list[Section]:
+    return await service.assignable_sections(claims)
 
 
 @router.get("/{user_id}", summary="One staff member")

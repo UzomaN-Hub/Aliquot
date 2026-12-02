@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import case, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import Section
@@ -88,7 +88,10 @@ async def update_user(session: AsyncSession, user_id: UUID, values: dict[str, ob
 # ── Staff management (Manager, FLOWS.md §11) ─────────────────────────────
 async def list_users(session: AsyncSession) -> list[User]:
     """Everyone in the lab: active first, then invited, then deactivated, by name."""
-    rows = await session.scalars(select(User).order_by(User.status, User.full_name, User.email))
+    status_order = case(
+        (User.status == UserStatus.ACTIVE, 0), (User.status == UserStatus.INVITED, 1), else_=2
+    )
+    rows = await session.scalars(select(User).order_by(status_order, User.full_name, User.email))
     return list(rows)
 
 
