@@ -41,3 +41,33 @@ async def test_codes(session: AsyncSession, sample_ids: list[UUID]) -> dict[UUID
 
 def event(lab_id: UUID, sample_id: UUID, to_status: object, by_user: UUID | None) -> SampleEvent:
     return SampleEvent(lab_id=lab_id, sample_id=sample_id, to_status=to_status, by_user=by_user)
+
+
+async def get(session: AsyncSession, sample_id: UUID, *, lock: bool = False) -> Sample | None:
+    query = select(Sample).where(Sample.id == sample_id)
+    if lock:
+        query = query.with_for_update()
+    return await session.scalar(query)
+
+
+async def by_barcode(session: AsyncSession, barcode: str) -> Sample | None:
+    """Uses the unique (lab_id, barcode) index; RLS adds the lab."""
+    return await session.scalar(select(Sample).where(Sample.barcode == barcode))
+
+
+async def tests_of(session: AsyncSession, sample_id: UUID) -> list[SampleTest]:
+    rows = await session.scalars(
+        select(SampleTest).where(SampleTest.sample_id == sample_id).order_by(SampleTest.test_code)
+    )
+    return list(rows)
+
+
+async def barcode_of(session: AsyncSession, sample_id: UUID) -> str | None:
+    return await session.scalar(select(Sample.barcode).where(Sample.id == sample_id))
+
+
+async def recollection_of(session: AsyncSession, sample_id: UUID) -> str | None:
+    """The barcode of the sample made to replace this one, if it was rejected."""
+    return await session.scalar(
+        select(Sample.barcode).where(Sample.recollection_of_id == sample_id)
+    )

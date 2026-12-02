@@ -665,3 +665,8 @@ async def add_parameter(
     fingerprint = request_hash(["add_parameter", str(test_id), body.model_dump(mode="json")])
     async with lab_transaction(claims.lab_id) as session:
         return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+async def tat_minutes(session: AsyncSession, test_ids: list[UUID]) -> dict[UUID, int]:
+    """Each test's turnaround time, for a sample's due time at reception."""
+    return {t.id: t.tat_minutes for t in await repository.tests_by_id(session, test_ids)}

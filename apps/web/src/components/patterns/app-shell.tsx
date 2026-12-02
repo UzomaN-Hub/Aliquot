@@ -57,6 +57,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const destinations: MenuDestination[] = [
     { href: base, label: "Home", description: "Today at a glance" },
     { href: `${base}/patients`, label: "Patients", description: "Find or register a patient" },
+    ...(session.user.roles.some((role) => role === "lab_scientist" || role === "chief_scientist")
+      ? [
+          {
+            href: `${base}/reception`,
+            label: "Reception",
+            description: "Scan, receive or reject samples",
+          },
+        ]
+      : []),
     ...(session.user.roles.includes("manager")
       ? [
           {

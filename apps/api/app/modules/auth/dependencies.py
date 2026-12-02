@@ -57,6 +57,17 @@ async def front_desk_only(claims: CurrentUser) -> AccessClaims:
 FrontDeskOnly = Annotated[AccessClaims, Depends(front_desk_only)]
 
 
+async def bench_only(claims: CurrentUser) -> AccessClaims:
+    """Receiving and rejecting samples (ROLES.md: Lab and Chief Scientists). The
+    service then checks the sample is in one of the person's sections."""
+    if not {Role.LAB_SCIENTIST, Role.CHIEF_SCIENTIST} & set(claims.roles):
+        raise AppError(403, "not_allowed", "Only the section's scientists can do this.")
+    return claims
+
+
+BenchOnly = Annotated[AccessClaims, Depends(bench_only)]
+
+
 async def require_csrf_header(
     x_csrf_protection: Annotated[str | None, Header()] = None,
 ) -> None:
