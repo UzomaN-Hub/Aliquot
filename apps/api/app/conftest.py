@@ -46,7 +46,8 @@ from app.main import app  # noqa: E402  # must import after the settings above
 from app.scripts.dev_db import migrate, set_app_role_password  # noqa: E402
 
 _TABLES = (
-    "audit_log, auth_tokens, idempotency_keys, recovery_codes, sessions, user_sections, "
+    "audit_log, auth_tokens, reference_ranges, parameters, tests, specimen_types, "
+    "idempotency_keys, recovery_codes, sessions, user_sections, "
     "user_roles, users, lab_sections, labs, "
     "platform_idempotency_keys, platform_invites, platform_recovery_codes, platform_sessions, "
     "platform_admins"

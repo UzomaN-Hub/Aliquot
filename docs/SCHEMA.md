@@ -40,11 +40,11 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **auth_tokens** — id, user_id, purpose (`invite`/`reset`), token_hash, expires_at, used_at
 
 ## 3. Catalogue (lab's own copy, seeded from Aliquot defaults)
-- **specimen_types** — lab_id, name (Serum, Whole blood, Urine, Swab…), container (Plain, EDTA, Fluoride, Citrate, Heparin, Sterile container)
-- **tests** — id, lab_id, section, code (EUCR), name, specimen_type_id, price_kobo, tat_minutes, is_panel, active
-- **panel_items** — lab_id, panel_test_id, child_test_id, sort
-- **parameters** — id, lab_id, test_id, code (K), name, unit, decimals, value_type (`numeric`/`text`/`choice`), choices (jsonb), formula (for calculated: eGFR, LDL, anion gap), sort
-- **reference_ranges** — id, lab_id, parameter_id, sex (`M`/`F`/`any`), age_min_days, age_max_days, low, high, critical_low, critical_high
+- **specimen_types** — id, lab_id, code (SERUM), name (Serum, Whole blood, Urine, Swab…), container (Plain, EDTA, Fluoride, Citrate, Heparin, Sterile container)
+- **tests** — id, lab_id, section *(FK to lab_sections)*, code (EUCR), name, specimen_type_id, price_kobo *(null until set)*, tat_minutes, active, sort, updated_by *(never deleted; switched off)*
+- **panel_items** — lab_id, panel_test_id, child_test_id, sort *(deferred until a test needs it; decision 028)*
+- **parameters** — id, lab_id, test_id, code (K), name, unit, decimals, value_type (`numeric`/`text`/`choice`), choices (jsonb), formula (`anion_gap`/`egfr_ckd_epi_2021`/`ldl_friedewald` only), sort
+- **reference_ranges** — id, lab_id, parameter_id, sex (`M`/`F`/`any`), age_min_days, age_max_days, low, high, critical_low, critical_high, created_by, retired_at, retired_by *(retired, never deleted; checks: low ≤ high, criticals outside normal; decision 028)*
 - **organisms** — lab_id, name, gram (`pos`/`neg`/`n/a`)
 - **antibiotics** — lab_id, name, class
 - **antibiotic_panels** — lab_id, name (e.g. Gram-negative urine), items → antibiotic_ids

@@ -30,7 +30,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const destinations: MenuDestination[] = [
     { href: base, label: "Home", description: "Today at a glance" },
     ...(session.user.roles.includes("manager")
-      ? [{ href: `${base}/staff`, label: "Staff", description: "People, roles and access" }]
+      ? [
+          {
+            href: `${base}/catalogue`,
+            label: "Catalogue",
+            description: "Tests, prices and ranges",
+          },
+          { href: `${base}/staff`, label: "Staff", description: "People, roles and access" },
+        ]
       : []),
   ];
   const roles = session.user.roles.map((role) => roleLabels[role]);
