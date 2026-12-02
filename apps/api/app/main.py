@@ -5,8 +5,10 @@ from app.core.errors import install_error_handlers
 from app.modules.auth.router import router as auth_router
 from app.modules.catalogue.router import router as catalogue_router
 from app.modules.health.router import router as health_router
+from app.modules.patients.router import doctors_router
 from app.modules.patients.router import router as patients_router
 from app.modules.platform.router import router as platform_router
+from app.modules.requests.router import router as requests_router
 from app.modules.staff.router import router as staff_router
 from app.modules.tenants.router import router as tenants_router
 
@@ -23,6 +25,8 @@ def create_app() -> FastAPI:
     app.include_router(staff_router)
     app.include_router(catalogue_router)
     app.include_router(patients_router)
+    app.include_router(doctors_router)
+    app.include_router(requests_router)
     return app
 
 

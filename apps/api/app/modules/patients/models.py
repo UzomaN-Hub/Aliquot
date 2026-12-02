@@ -45,3 +45,25 @@ class Patient(Base):
     created_by: Mapped[UUID]
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_by: Mapped[UUID | None]
+
+
+class Doctor(Base):
+    """A referring doctor (FLOWS §3: pick or add with phone). Escalation reaches them first."""
+
+    __tablename__ = "doctors"
+    __table_args__ = (
+        UniqueConstraint("lab_id", "id"),
+        ForeignKeyConstraint(["lab_id", "created_by"], ["users.lab_id", "users.id"]),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    lab_id: Mapped[UUID] = mapped_column(ForeignKey("labs.id"))
+    name: Mapped[str]
+    phone: Mapped[str | None]
+    facility: Mapped[str | None]
+    ward_or_clinic: Mapped[str | None]
+    search_name: Mapped[str] = mapped_column(
+        Computed("lower(name || ' ' || coalesce(facility, ''))", persisted=True)
+    )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    created_by: Mapped[UUID]

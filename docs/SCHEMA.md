@@ -52,13 +52,14 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 
 ## 4. Patients & doctors
 - **patients** — id, lab_id, hospital_no (unique per lab when set), surname, other_names, sex (`M`/`F`), date_of_birth, dob_estimated, phone *(digits with country code)*, email, address, search_name *(generated, trigram-indexed)*, merged_into_id, created_by, updated_by *(decision 029; consent_at arrives with delivery)*
-- **doctors** — id, lab_id, name, phone, facility, ward_or_clinic
+- **doctors** — id, lab_id, name, phone *(digits; same phone = same doctor)*, facility, ward_or_clinic, search_name *(trigram)*, created_by
 
 *A person seen at two labs is two separate patients. Labs never share patient records.*
 
 ## 5. Requests & samples
-- **requests** — id, lab_id, lab_no (unique per lab, e.g. `CP-261118-0042`), patient_id, doctor_id, priority (`routine`/`stat`), clinical_details, payment_status (`paid`/`pay_later`), amount_kobo, payment_method (`cash`/`transfer`/`pos`), paid_at, paid_by
-- **request_items** — lab_id, request_id, test_id, price_kobo *(snapshot)*, section
+- **requests** — id, lab_id, lab_no (unique per lab, `YYMMDD-NNNN`, e.g. `261202-0042`), patient_id, doctor_id *(null: self-referred)*, priority (`routine`/`stat`), clinical_details, amount_kobo, payment_status (`awaiting`/`paid`/`pay_later`), payment_method (`cash`/`transfer`/`pos`), paid_at, paid_by, pay_later_reason, created_by *(decision 031)*
+- **lab_no_counters** — lab_id, day, last *(one row per lab per day, bumped atomically)*
+- **request_items** — lab_id, request_id, test_id, section, price_kobo, test_code, test_name *(all copied when requested)*
 - **samples** — id, lab_id, request_id, barcode (unique per lab), specimen_type_id, section, status (`awaiting_collection`/`collected`/`received`/`rejected`/`in_progress`/`resulted`/`released`), collected_at/by, received_at/by, rejected_at/by, rejection_reason, due_at, recollection_of_id
 - **sample_events** — lab_id, sample_id, from_status, to_status, at, by, note *(status history; powers the timeline and TAT)*
 

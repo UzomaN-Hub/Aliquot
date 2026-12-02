@@ -23,8 +23,10 @@ from app.modules.audit.service import ActorType
 from app.modules.idempotency import service as idempotency
 from app.modules.idempotency.service import request_hash
 from app.modules.patients import repository
-from app.modules.patients.models import Patient
+from app.modules.patients.models import Doctor, Patient
 from app.modules.patients.schemas import (
+    AddDoctorRequest,
+    DoctorOut,
     DuplicateCheckRequest,
     PatientOut,
     RegisterRequest,
@@ -300,3 +302,64 @@ async def update(
             return await idempotency.run_once(session, claims, key, fingerprint, action)
         except IntegrityError as error:
             raise hospital_no_taken() from error
+
+
+# ── Doctors (FLOWS §3: pick or add with phone) ───────────────────────────
+def _doctor_out(doctor: Doctor) -> DoctorOut:
+    return DoctorOut.model_validate(doctor, from_attributes=True)
+
+
+async def search_doctors(claims: AccessClaims, query: str) -> list[DoctorOut]:
+    async with lab_transaction(claims.lab_id) as session:
+        rows = await repository.search_doctors(session, _clean(query) or None)
+    return [_doctor_out(d) for d in rows]
+
+
+async def add_doctor(
+    claims: AccessClaims, body: AddDoctorRequest, key: str | None, client: "ClientInfo"
+) -> DoctorOut | dict[str, Any]:
+    """Front Desk adds a referring doctor. The same phone means the same doctor: that
+    one is returned instead of a second copy."""
+    phone = normalise_phone(body.phone)
+
+    async def action() -> DoctorOut:
+        if phone and (existing := await repository.doctor_by_phone(session, phone)):
+            return _doctor_out(existing)
+        doctor = await repository.add_doctor(
+            session,
+            Doctor(
+                id=uuid7(),
+                lab_id=claims.lab_id,
+                name=_clean(body.name),
+                phone=phone,
+                facility=_clean(body.facility) or None if body.facility else None,
+                ward_or_clinic=_clean(body.ward_or_clinic) or None if body.ward_or_clinic else None,
+                created_by=claims.user_id,
+            ),
+        )
+        await audit.record(
+            session,
+            lab_id=claims.lab_id,
+            actor_type=ActorType.USER,
+            actor_id=claims.user_id,
+            action="doctor.added",
+            entity="doctor",
+            entity_id=doctor.id,
+            after={"name": doctor.name, "facility": doctor.facility},
+            ip=client.ip,
+        )
+        return _doctor_out(doctor)
+
+    fingerprint = request_hash(["doctor", body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+# ── Used by requests (inside their transaction) ──────────────────────────
+async def patient_exists(session: AsyncSession, patient_id: UUID) -> bool:
+    return await repository.get(session, patient_id) is not None
+
+
+async def doctor(session: AsyncSession, doctor_id: UUID) -> DoctorOut | None:
+    found = await repository.get_doctor(session, doctor_id)
+    return _doctor_out(found) if found else None

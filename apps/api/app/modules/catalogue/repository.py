@@ -98,3 +98,9 @@ async def update_parameter(
     session: AsyncSession, parameter_id: UUID, values: dict[str, object]
 ) -> None:
     await session.execute(update(Parameter).where(Parameter.id == parameter_id).values(**values))
+
+
+async def tests_by_id(session: AsyncSession, test_ids: list[UUID]) -> list[Test]:
+    if not test_ids:
+        return []
+    return list(await session.scalars(select(Test).where(Test.id.in_(test_ids))))

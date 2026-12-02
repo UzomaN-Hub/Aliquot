@@ -7,6 +7,7 @@ the old one. Results copy their unit and ranges when entered (Stage 7), so editi
 the catalogue never changes a reported result.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import lab_transaction
+from app.core.enums import Section
 from app.core.errors import AppError
 from app.core.ids import uuid7
 from app.core.security import AccessClaims
@@ -434,3 +436,45 @@ async def replace_ranges(
     fingerprint = request_hash(["ranges", str(parameter_id), body.model_dump(mode="json")])
     async with lab_transaction(claims.lab_id) as session:
         return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+# ── Used by requests (inside their transaction) ──────────────────────────
+@dataclass(frozen=True)
+class RequestableTest:
+    id: UUID
+    code: str
+    name: str
+    section: Section
+    price_kobo: int
+
+
+async def requestable_tests(session: AsyncSession, test_ids: list[UUID]) -> list[RequestableTest]:
+    """The tests, if every one exists, is offered and has a price; else an error that
+    names the first problem. A test without a price can't be requested (decision 028)."""
+    found = {t.id: t for t in await repository.tests_by_id(session, test_ids)}
+    result: list[RequestableTest] = []
+    for test_id in test_ids:
+        test = found.get(test_id)
+        if test is None:
+            raise test_not_found()
+        if not test.active:
+            raise AppError(
+                422, "test_not_offered", f"{test.name} is switched off in the catalogue.", "tests"
+            )
+        if test.price_kobo is None:
+            raise AppError(
+                422,
+                "test_not_priced",
+                f"{test.name} has no price yet. Ask your lab manager to set one.",
+                "tests",
+            )
+        result.append(
+            RequestableTest(
+                id=test.id,
+                code=test.code,
+                name=test.name,
+                section=test.section,
+                price_kobo=test.price_kobo,
+            )
+        )
+    return result
