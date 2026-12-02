@@ -63,8 +63,11 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
 
   // ── Ngozi leaves: the Manager deactivates her ───────────────────────────
   await page.reload();
-  await page.getByRole("link", { name: "Ngozi Okafor" }).first().click();
-  await expect(page.getByText("Lab Scientist")).toBeVisible();
+  // Earlier browsers left their own "Ngozi Okafor"s: pick this run's by her email.
+  await page.getByRole("row").filter({ hasText: email }).getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Ngozi Okafor");
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.locator("dd").filter({ hasText: "Lab Scientist" })).toBeVisible();
   await page.getByRole("button", { name: "Deactivate Ngozi" }).click();
   await dialog.getByLabel("Reason").fill("Left the lab");
   await dialog.getByRole("button", { name: "Deactivate" }).click();
