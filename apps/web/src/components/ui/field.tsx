@@ -73,36 +73,38 @@ export function Field({
     <div
       className={cn("group/field flex flex-col", look === "line" ? "gap-1" : "gap-1.5", className)}
     >
-      {look === "line" ? (
-        // The number sits beside the label, not in it, so the field's name stays
-        // exactly its label ("Email", not "01 Email").
-        <div className="flex items-baseline gap-2.5 font-mono text-caption font-medium tracking-label text-ink-muted uppercase transition-colors group-focus-within/field:text-ink">
-          {index !== undefined && (
-            <span aria-hidden="true" className="font-semibold text-primary">
-              {String(index).padStart(2, "0")}
-            </span>
-          )}
-          <label htmlFor={id}>
+      <div className={cn("flex flex-col", look === "line" ? "gap-1" : "gap-1.5")}>
+        {look === "line" ? (
+          // The number sits beside the label, not in it, so the field's name stays
+          // exactly its label ("Email", not "01 Email").
+          <div className="flex items-baseline gap-2.5 font-mono text-caption font-medium tracking-label text-ink-muted uppercase transition-colors group-focus-within/field:text-ink">
+            {index !== undefined && (
+              <span aria-hidden="true" className="font-semibold text-primary">
+                {String(index).padStart(2, "0")}
+              </span>
+            )}
+            <label htmlFor={id}>
+              {label}
+              {optional && <span className="normal-case"> (optional)</span>}
+            </label>
+          </div>
+        ) : (
+          <label
+            htmlFor={id}
+            className={cn("text-body font-medium text-ink", hideLabel && "sr-only")}
+          >
             {label}
-            {optional && <span className="normal-case"> (optional)</span>}
+            {optional && <span className="font-normal text-ink-muted"> (optional)</span>}
           </label>
-        </div>
-      ) : (
-        <label
-          htmlFor={id}
-          className={cn("text-body font-medium text-ink", hideLabel && "sr-only")}
-        >
-          {label}
-          {optional && <span className="font-normal text-ink-muted"> (optional)</span>}
-        </label>
-      )}
-      {hint && (
-        <p id={hintId} className="text-caption text-ink-muted">
-          {hint}
-        </p>
-      )}
+        )}
+        {hint && (
+          <p id={hintId} className="text-caption text-ink-muted">
+            {hint}
+          </p>
+        )}
+      </div>
       <FieldContext value={{ id, describedBy, invalid: Boolean(error), look }}>
-        {children}
+        <div>{children}</div>
       </FieldContext>
       {error && (
         <p id={errorId} className="flex gap-1.5 text-body text-eosin-text">
@@ -192,5 +194,37 @@ export function Textarea({ size = "md", rows = 3, className, ...props }: Textare
       className={cn(controlClasses(invalid, size), "h-auto resize-y py-2", className)}
       {...props}
     />
+  );
+}
+
+/**
+ * Fields side by side, lined up (Uzoma's review, 2 Dec 2026). Each Field has three
+ * parts (label and hint · control · error); a row gives them three shared grid rows
+ * (CSS subgrid), so a hint or an error on one field never pushes its neighbour's box
+ * out of line. One FieldRow per visual row; on phones the fields simply stack.
+ */
+export const fieldRowClasses =
+  "flex flex-col gap-6 sm:grid sm:gap-x-6 sm:gap-y-1.5 " +
+  "sm:[&>*:not(legend)]:row-span-3 sm:[&>*:not(legend)]:grid sm:[&>*:not(legend)]:grid-rows-subgrid";
+
+export function FieldRow({
+  columns = 2,
+  className,
+  children,
+}: {
+  columns?: 2 | 3;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        fieldRowClasses,
+        columns === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2",
+        className,
+      )}
+    >
+      {children}
+    </div>
   );
 }
