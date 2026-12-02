@@ -11,6 +11,7 @@ from app.modules.idempotency.dependencies import IdempotencyKey
 from app.modules.requests import service
 from app.modules.requests.schemas import (
     CreateRequest,
+    LabelsOut,
     PayLaterRequest,
     PaymentRequest,
     RequestOut,
@@ -56,3 +57,15 @@ async def allow_pay_later(
     key: IdempotencyKey,
 ) -> RequestOut | dict[str, Any]:
     return await service.allow_pay_later(claims, request_id, body.reason, key, client_info(request))
+
+
+@router.get("/{request_id}/labels", summary="The labels to print: one per container")
+async def labels(request_id: UUID, claims: CurrentUser) -> LabelsOut:
+    return await service.labels(claims, request_id)
+
+
+@router.post("/{request_id}/labels/printed", summary="Record that the labels were printed")
+async def labels_printed(
+    request_id: UUID, request: Request, claims: FrontDeskOnly, key: IdempotencyKey
+) -> dict[str, Any]:
+    return await service.labels_printed(claims, request_id, key, client_info(request))

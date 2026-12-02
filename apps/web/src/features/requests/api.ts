@@ -3,7 +3,7 @@ import { z } from "zod";
 import { withLabToken } from "@/features/auth/api";
 import { apiRequest } from "@/lib/api/client";
 
-import { doctorSchema, requestSchema, type CreateRequestBody } from "./schemas";
+import { doctorSchema, labelsSchema, requestSchema, type CreateRequestBody } from "./schemas";
 
 const keyHeader = (key: string) => ({ "Idempotency-Key": key });
 
@@ -76,5 +76,19 @@ export const allowPayLater = (lab: string, id: string, reason: string, key: stri
       accessToken: token,
       headers: keyHeader(key),
       body: { reason },
+    }),
+  );
+
+export const getLabels = (lab: string, id: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/requests/${id}/labels`, labelsSchema, { accessToken: token }),
+  );
+
+export const markLabelsPrinted = (lab: string, id: string, key: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/requests/${id}/labels/printed`, null, {
+      method: "POST",
+      accessToken: token,
+      headers: keyHeader(key),
     }),
   );

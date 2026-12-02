@@ -453,12 +453,16 @@ class RequestableTest:
     name: str
     section: Section
     price_kobo: int
+    specimen_type_id: UUID
+    specimen_name: str
+    container: str
 
 
 async def requestable_tests(session: AsyncSession, test_ids: list[UUID]) -> list[RequestableTest]:
     """The tests, if every one exists, is offered and has a price; else an error that
     names the first problem. A test without a price can't be requested (decision 028)."""
     found = {t.id: t for t in await repository.tests_by_id(session, test_ids)}
+    specimens = {sp.id: sp for sp in await repository.specimen_types(session)}
     result: list[RequestableTest] = []
     for test_id in test_ids:
         test = found.get(test_id)
@@ -482,9 +486,39 @@ async def requestable_tests(session: AsyncSession, test_ids: list[UUID]) -> list
                 name=test.name,
                 section=test.section,
                 price_kobo=test.price_kobo,
+                specimen_type_id=test.specimen_type_id,
+                specimen_name=specimens[test.specimen_type_id].name,
+                container=specimens[test.specimen_type_id].container,
             )
         )
     return result
+
+
+@dataclass(frozen=True)
+class TestSpecimen:
+    test_id: UUID
+    code: str
+    section: Section
+    specimen_type_id: UUID
+    specimen_name: str
+    container: str
+
+
+async def test_specimens(session: AsyncSession, test_ids: list[UUID]) -> list[TestSpecimen]:
+    """What each test is collected in (no price or on/off check: for requests already
+    made, e.g. working out containers for a request from before samples existed)."""
+    specimens = {sp.id: sp for sp in await repository.specimen_types(session)}
+    return [
+        TestSpecimen(
+            test_id=t.id,
+            code=t.code,
+            section=t.section,
+            specimen_type_id=t.specimen_type_id,
+            specimen_name=specimens[t.specimen_type_id].name,
+            container=specimens[t.specimen_type_id].container,
+        )
+        for t in await repository.tests_by_id(session, test_ids)
+    ]
 
 
 # ── Labs add their own tests (decision 032) ──────────────────────────────

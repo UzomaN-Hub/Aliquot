@@ -34,6 +34,16 @@ export const requestSchema = z.object({
       price_kobo: z.number().int(),
     }),
   ),
+  containers: z.array(
+    z.object({
+      barcode: z.string(),
+      section,
+      specimen_name: z.string(),
+      container: z.string(),
+      status: z.string(),
+      tests: z.array(z.string()),
+    }),
+  ),
 });
 export type LabRequest = z.infer<typeof requestSchema>;
 
@@ -52,3 +62,27 @@ export type CreateRequestBody = {
   clinical_details: string | null;
   test_ids: string[];
 };
+
+/** GET /v1/requests/{id}/labels (decision 033). Patient details only in this body. */
+export const labelsSchema = z.object({
+  lab_no: z.string(),
+  priority: z.enum(["routine", "stat"]),
+  created_at: z.string(),
+  patient_name: z.string(),
+  sex: z.enum(["M", "F"]),
+  date_of_birth: z.string(),
+  dob_estimated: z.boolean(),
+  hospital_no: z.string().nullable(),
+  labels: z.array(
+    z.object({
+      barcode: z.string(),
+      // Only our own SVG data URI is accepted as an image source.
+      barcode_image: z.string().startsWith("data:image/svg+xml"),
+      section,
+      specimen_name: z.string(),
+      container: z.string(),
+      tests: z.array(z.string()),
+    }),
+  ),
+});
+export type Labels = z.infer<typeof labelsSchema>;

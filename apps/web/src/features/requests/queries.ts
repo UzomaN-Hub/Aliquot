@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   addDoctor,
+  getLabels,
   allowPayLater,
   createRequest,
   getRequest,
@@ -20,6 +21,7 @@ export const requestKeys = {
   forPatient: (lab: string, patientId: string) =>
     ["lab", lab, "requests", "patient", patientId] as const,
   doctors: (lab: string, query: string) => ["lab", lab, "doctors", query] as const,
+  labels: (lab: string, id: string) => ["lab", lab, "requests", id, "labels"] as const,
 };
 
 export const newIdempotencyKey = () => crypto.randomUUID();
@@ -92,3 +94,12 @@ export const useRecordPayment = (lab: string, id: string) =>
 
 export const useAllowPayLater = (lab: string, id: string) =>
   useRequestChange<string>(lab, id, (reason, key) => allowPayLater(lab, id, reason, key));
+
+export function useLabels(lab: string, id: string) {
+  return useQuery({
+    queryKey: requestKeys.labels(lab, id),
+    queryFn: () => getLabels(lab, id),
+    staleTime: 60_000,
+    retry: false, // "not paid" is an answer, not a hiccup
+  });
+}

@@ -11,6 +11,7 @@ from app.modules.idempotency import models as idempotency_models
 from app.modules.patients import models as patients_models
 from app.modules.platform import models as platform_models
 from app.modules.requests import models as requests_models
+from app.modules.samples import models as samples_models
 from app.modules.staff import models as staff_models
 from app.modules.tenants import models as tenants_models
 
@@ -22,6 +23,7 @@ __all__ = [
     "patients_models",
     "platform_models",
     "requests_models",
+    "samples_models",
     "staff_models",
     "tenants_models",
 ]
