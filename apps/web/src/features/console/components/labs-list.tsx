@@ -9,6 +9,7 @@ import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format/dates";
 
 import { useLabs } from "../queries";
+import type { LabSummary } from "../schemas";
 
 /**
  * Labs (PAGES.md 2). The figure leads ("3 labs"), the table follows: square rows on
@@ -17,8 +18,11 @@ import { useLabs } from "../queries";
 export function LabsList() {
   const labs = useLabs();
 
-  const suspended = labs.data?.filter((lab) => lab.status === "suspended").length ?? 0;
-  const count = labs.data?.length ?? 0;
+  // Closed labs (decision 034) sit apart, under the ones still using the platform.
+  const open = labs.data?.filter((lab) => lab.status !== "closed") ?? [];
+  const closed = labs.data?.filter((lab) => lab.status === "closed") ?? [];
+  const suspended = open.filter((lab) => lab.status === "suspended").length;
+  const count = open.length;
 
   return (
     <div className="flex flex-col gap-10">
@@ -44,7 +48,7 @@ export function LabsList() {
           </Button>
         </div>
       )}
-      {labs.isSuccess && count === 0 && (
+      {labs.isSuccess && count === 0 && closed.length === 0 && (
         <EmptyState
           message="No labs yet. Each lab you create gets its own address, staff and data."
           action={
@@ -54,57 +58,84 @@ export function LabsList() {
           }
         />
       )}
-      {labs.isSuccess && count > 0 && (
-        <table className="w-full border-collapse text-left text-body">
-          <thead>
-            <tr className="border-b border-hairline text-caption text-ink-muted">
-              <th scope="col" className="py-3 pr-6 font-normal">
-                Lab
-              </th>
-              <th scope="col" className="py-3 pr-6 font-normal">
-                Address
-              </th>
-              <th scope="col" className="py-3 pr-6 font-normal">
-                Status
-              </th>
-              <th scope="col" className="py-3 pr-6 text-right font-normal">
-                Staff
-              </th>
-              <th scope="col" className="py-3 text-right font-normal">
-                Created
-              </th>
-            </tr>
-          </thead>
-          <tbody className="stagger">
-            {labs.data.map((lab) => (
-              <tr
-                key={lab.id}
-                className="h-12 border-b border-hairline transition-colors hover:bg-hover"
-              >
-                <td className="pr-6">
-                  <Link
-                    href={`/console/labs/${lab.id}`}
-                    className="font-medium underline decoration-transparent underline-offset-4 hover:decoration-ink-faint"
-                  >
-                    {lab.name}
-                  </Link>
-                </td>
-                <td className="pr-6 font-mono text-ink-secondary">/l/{lab.slug}</td>
-                <td className="pr-6">
-                  {lab.status === "active" ? (
-                    <span>Active</span>
-                  ) : (
-                    <span className="font-semibold text-eosin-text">Suspended</span>
-                  )}
-                </td>
-                <td className="pr-6 text-right font-mono">{lab.staff_count}</td>
-                <td className="text-right text-ink-secondary">{formatDate(lab.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {labs.isSuccess && count > 0 && <LabsTable labs={open} />}
+      {closed.length > 0 && (
+        <section aria-labelledby="closed-labs" className="flex flex-col gap-3 pt-6">
+          <h2 id="closed-labs" className="text-title font-medium">
+            Closed labs
+          </h2>
+          <p className="text-body text-ink-secondary">
+            Kept as a read-only archive. Their addresses are never given to another lab.
+          </p>
+          <LabsTable labs={closed} />
+        </section>
       )}
     </div>
+  );
+}
+
+function LabsTable({ labs }: { labs: LabSummary[] }) {
+  return (
+    <table className="w-full table-fixed border-collapse text-left text-body">
+      {/* Fixed widths so the open and closed tables line up column for column. */}
+      <colgroup>
+        <col className="w-[34%]" />
+        <col className="w-[28%]" />
+        <col className="w-[16%]" />
+        <col className="w-[8%]" />
+        <col className="w-[14%]" />
+      </colgroup>
+      <thead>
+        <tr className="border-b border-hairline text-caption text-ink-muted">
+          <th scope="col" className="py-3 pr-6 font-normal">
+            Lab
+          </th>
+          <th scope="col" className="py-3 pr-6 font-normal">
+            Address
+          </th>
+          <th scope="col" className="py-3 pr-6 font-normal">
+            Status
+          </th>
+          <th scope="col" className="py-3 pr-6 text-right font-normal">
+            Staff
+          </th>
+          <th scope="col" className="py-3 text-right font-normal">
+            Created
+          </th>
+        </tr>
+      </thead>
+      <tbody className="stagger">
+        {labs.map((lab) => (
+          <tr
+            key={lab.id}
+            className="h-12 border-b border-hairline transition-colors hover:bg-hover"
+          >
+            <td className="truncate pr-6">
+              <Link
+                href={`/console/labs/${lab.id}`}
+                className="font-medium underline decoration-transparent underline-offset-4 hover:decoration-ink-faint"
+              >
+                {lab.name}
+              </Link>
+            </td>
+            <td className="truncate pr-6 font-mono text-ink-secondary">/l/{lab.slug}</td>
+            <td className="pr-6">
+              {lab.status === "active" && <span>Active</span>}
+              {lab.status === "suspended" && (
+                <span className="font-semibold text-eosin-text">Suspended</span>
+              )}
+              {lab.status === "closed" && (
+                <span className="text-ink-secondary">
+                  Closed{lab.closed_at ? ` ${formatDate(lab.closed_at)}` : ""}
+                </span>
+              )}
+            </td>
+            <td className="pr-6 text-right font-mono">{lab.staff_count}</td>
+            <td className="text-right text-ink-secondary">{formatDate(lab.created_at)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

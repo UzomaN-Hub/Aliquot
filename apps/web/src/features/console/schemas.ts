@@ -31,10 +31,11 @@ export const labSummarySchema = z.object({
   id: z.uuid(),
   name: z.string(),
   slug: z.string(),
-  status: z.enum(["active", "suspended"]),
+  status: z.enum(["active", "suspended", "closed"]),
   staff_count: z.number().int(),
   created_at: z.string(),
   suspended_at: z.string().nullable(),
+  closed_at: z.string().nullable(),
 });
 export type LabSummary = z.infer<typeof labSummarySchema>;
 
@@ -148,6 +149,17 @@ export const reasonSchema = z.object({
   reason: z.string().trim().min(3, "Say why, in a few words. It goes in the audit log.").max(500),
 });
 export type ReasonValues = z.infer<typeof reasonSchema>;
+
+/** Closing asks for the lab's address, typed out (decision 034). */
+export function closeLabSchema(slug: string) {
+  return reasonSchema.extend({
+    confirm_slug: z
+      .string()
+      .trim()
+      .refine((value) => value.toLowerCase() === slug, `Type ${slug} to confirm.`),
+  });
+}
+export type CloseLabValues = ReasonValues & { confirm_slug: string };
 
 /** "Tavnit Labs Ikeja" → "tavnit-labs-ikeja": a suggestion the person can edit. */
 export function suggestSlug(name: string): string {

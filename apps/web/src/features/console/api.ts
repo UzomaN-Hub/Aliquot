@@ -163,18 +163,21 @@ export function updateLab(id: string, changes: Partial<EditLabOutput>, idempoten
   );
 }
 
+export type LabAction = "suspend" | "reactivate" | "close" | "reopen";
+
 export function changeLabStatus(
   id: string,
-  action: "suspend" | "reactivate",
+  action: LabAction,
   reason: string,
   idempotencyKey: string,
+  confirmSlug?: string,
 ) {
   return withToken((token) =>
     apiRequest(`/platform/labs/${id}/${action}`, labDetailSchema, {
       method: "POST",
       accessToken: token,
       headers: { "Idempotency-Key": idempotencyKey },
-      body: { reason },
+      body: action === "close" ? { reason, confirm_slug: confirmSlug } : { reason },
     }),
   );
 }

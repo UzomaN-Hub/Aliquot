@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -31,7 +32,7 @@ def lab_unavailable() -> AppError:
 
 
 async def find_public_lab(session: AsyncSession, slug: str) -> PublicLab:
-    """The lab at this address, active or suspended. Raises lab_not_found."""
+    """The lab at this address, whatever its status. Raises lab_not_found."""
     if not _SLUG.match(slug):
         raise lab_not_found()
     lab = await repository.get_public_lab_by_slug(session, slug)
@@ -41,7 +42,8 @@ async def find_public_lab(session: AsyncSession, slug: str) -> PublicLab:
 
 
 async def find_active_lab(session: AsyncSession, slug: str) -> PublicLab:
-    """The lab at this address if staff may sign in to it (FLOWS.md §1: suspended → no)."""
+    """The lab at this address if staff may sign in to it (FLOWS.md §1: suspended or
+    closed → no)."""
     lab = await find_public_lab(session, slug)
     if lab.status is not LabStatus.ACTIVE:
         raise lab_unavailable()
@@ -70,6 +72,7 @@ class LabSummary:
     staff_count: int
     created_at: datetime
     suspended_at: datetime | None
+    closed_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,7 @@ class LabDetail:
     staff_count: int
     created_at: datetime
     suspended_at: datetime | None
+    closed_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -119,6 +123,7 @@ def _detail(lab: Lab, sections: list[Section], staff: int) -> LabDetail:
         staff_count=staff,
         created_at=lab.created_at,
         suspended_at=lab.suspended_at,
+        closed_at=lab.closed_at,
     )
 
 
@@ -142,6 +147,7 @@ async def list_labs_for_console(session: AsyncSession) -> list[LabSummary]:
             staff_count=counts.get(lab.id, 0),
             created_at=lab.created_at,
             suspended_at=lab.suspended_at,
+            closed_at=lab.closed_at,
         )
         for lab in await repository.list_labs(session)
     ]
@@ -188,7 +194,11 @@ async def create_lab(session: AsyncSession, new: NewLab) -> LabDetail:
             await repository.add_lab(session, lab, sorted(set(new.sections)))
     except IntegrityError as error:
         raise AppError(
-            409, "slug_taken", f"The address {slug} is already used by another lab.", "slug"
+            409,
+            "slug_taken",
+            f"The address {slug} belongs to another lab. Addresses are never reused, "
+            "even after a lab closes: choose another.",
+            "slug",
         ) from error
     return await get_lab_for_console(session, lab.id)
 
@@ -200,6 +210,8 @@ async def update_lab(
     lab = await repository.get_lab(session, lab_id, lock=True)
     if lab is None:
         raise lab_not_found()
+    if lab.status is LabStatus.CLOSED:
+        raise lab_closed()
     if "timezone" in changes and changes["timezone"] is not None:
         _check_timezone(changes["timezone"])
     if "name" in changes and not (changes["name"] or "").strip():
@@ -215,15 +227,44 @@ async def update_lab(
     return before, await get_lab_for_console(session, lab_id)
 
 
-async def set_lab_status(session: AsyncSession, lab_id: UUID, status: LabStatus) -> LabDetail:
+# ── A lab's life (FLOWS.md §1, decision 034) ─────────────────────────────
+# Suspend is temporary (an unpaid bill); close is the end (the lab stops using the
+# platform). Neither deletes anything, and a closed lab keeps its address forever.
+type LabAction = Literal["suspend", "reactivate", "close", "reopen"]
+
+LAB_ACTIONS: dict[LabAction, tuple[frozenset[LabStatus], LabStatus]] = {
+    "suspend": (frozenset({LabStatus.ACTIVE}), LabStatus.SUSPENDED),
+    "reactivate": (frozenset({LabStatus.SUSPENDED}), LabStatus.ACTIVE),
+    "close": (frozenset({LabStatus.ACTIVE, LabStatus.SUSPENDED}), LabStatus.CLOSED),
+    "reopen": (frozenset({LabStatus.CLOSED}), LabStatus.ACTIVE),
+}
+
+
+def lab_closed() -> AppError:
+    return AppError(409, "lab_closed", "This lab is closed. Reopen it first.")
+
+
+async def change_lab_status(
+    session: AsyncSession, lab_id: UUID, action: LabAction, *, confirm_slug: str | None = None
+) -> LabDetail:
+    """Move a lab along its life. Closing asks for the lab's address, typed out, so a
+    lab is never closed by a slip of the mouse."""
     lab = await repository.get_lab(session, lab_id, lock=True)
     if lab is None:
         raise lab_not_found()
-    if lab.status is status:
-        word = "suspended" if status is LabStatus.SUSPENDED else "active"
-        raise AppError(409, "no_change", f"This lab is already {word}.")
-    lab.status = status
-    lab.suspended_at = datetime.now(UTC) if status is LabStatus.SUSPENDED else None
+    allowed_from, target = LAB_ACTIONS[action]
+    if lab.status is target:
+        raise AppError(409, "no_change", f"This lab is already {target.value}.")
+    if lab.status not in allowed_from:
+        if lab.status is LabStatus.CLOSED:
+            raise lab_closed()
+        raise AppError(409, "no_change", "This lab isn't closed.")
+    if action == "close" and (confirm_slug or "").strip().lower() != lab.slug:
+        raise AppError(422, "confirm_mismatch", f"Type {lab.slug} to confirm.", "confirm_slug")
+    now = datetime.now(UTC)
+    lab.status = target
+    lab.suspended_at = now if target is LabStatus.SUSPENDED else None
+    lab.closed_at = now if target is LabStatus.CLOSED else None
     await session.flush()
     return await get_lab_for_console(session, lab_id)
 

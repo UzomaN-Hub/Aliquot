@@ -12,6 +12,7 @@ from sqlalchemy import Enum
 class LabStatus(StrEnum):
     ACTIVE = "active"
     SUSPENDED = "suspended"
+    CLOSED = "closed"  # decision 034
 
 
 class Section(StrEnum):

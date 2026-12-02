@@ -213,6 +213,80 @@ def test_suspend_blocks_staff_sign_in_and_reactivate_restores_it(
     assert {"platform.lab_suspended", "platform.lab_reactivated"} <= set(_actions(db))
 
 
+# ── Close and reopen (decision 034) ──────────────────────────────────────
+def test_close_needs_the_address_typed_then_locks_the_lab_and_reopen_undoes_it(
+    client: TestClient, db: Connection
+) -> None:
+    lab = make_lab(db, "demo")
+    make_user(db, lab)
+    headers = _token(client, db)
+    lab_id = db.execute(text("SELECT id FROM labs")).scalar()
+    url = f"/v1/platform/labs/{lab_id}"
+    staff_sign_in = {"lab": "demo", "email": "ada@demo-lab.example", "password": PASSWORD}
+
+    wrong = client.post(
+        f"{url}/close", json={"reason": "Lab stopped", "confirm_slug": "dem"}, headers=headers
+    )
+    assert (wrong.status_code, wrong.json()["field"]) == (422, "confirm_slug")
+
+    closed = client.post(
+        f"{url}/close", json={"reason": "Lab stopped", "confirm_slug": "demo"}, headers=headers
+    ).json()
+    assert closed["status"] == "closed"
+    assert closed["closed_at"] is not None
+    assert client.post("/v1/auth/sign-in", json=staff_sign_in).json()["code"] == "lab_unavailable"
+    assert client.get("/v1/labs/demo/branding").json()["status"] == "closed"
+
+    # A closed lab is an archive: no edits, no suspend or reactivate, just reopen.
+    edit = client.patch(url, json={"name": "New name"}, headers=headers)
+    assert edit.json()["code"] == "lab_closed"
+    reactivate = client.post(f"{url}/reactivate", json={"reason": "Oops"}, headers=headers)
+    assert reactivate.json()["code"] == "lab_closed"
+    assert client.get(url, headers=headers).json()["name"] == "Demo Laboratory"
+
+    reopened = client.post(f"{url}/reopen", json={"reason": "Closed by mistake"}, headers=headers)
+    assert (reopened.json()["status"], reopened.json()["closed_at"]) == ("active", None)
+    assert client.post("/v1/auth/sign-in", json=staff_sign_in).status_code == 200
+    assert {"platform.lab_closed", "platform.lab_reopened"} <= set(_actions(db))
+
+
+def test_a_suspended_lab_can_be_closed_and_its_address_is_never_reused(
+    client: TestClient, db: Connection
+) -> None:
+    make_lab(db, "demo")
+    headers = _token(client, db)
+    lab_id = db.execute(text("SELECT id FROM labs")).scalar()
+    client.post(f"/v1/platform/labs/{lab_id}/suspend", json={"reason": "Unpaid"}, headers=headers)
+    closed = client.post(
+        f"/v1/platform/labs/{lab_id}/close",
+        json={"reason": "Never paid", "confirm_slug": "demo"},
+        headers=headers,
+    ).json()
+    assert (closed["status"], closed["suspended_at"]) == ("closed", None)
+
+    again = client.post("/v1/platform/labs", json={**NEW_LAB, "slug": "demo"}, headers=headers)
+
+    assert again.json()["code"] == "slug_taken"
+    assert "never reused" in again.json()["message"]
+    # Names aren't unique: the same name with a new address is fine.
+    fresh = client.post(
+        "/v1/platform/labs",
+        json={**NEW_LAB, "name": "Demo Laboratory", "slug": "demo-2"},
+        headers=headers,
+    )
+    assert fresh.status_code == 201
+
+
+def test_reopen_only_applies_to_a_closed_lab(client: TestClient, db: Connection) -> None:
+    make_lab(db, "demo")
+    headers = _token(client, db)
+    lab_id = db.execute(text("SELECT id FROM labs")).scalar()
+    response = client.post(
+        f"/v1/platform/labs/{lab_id}/reopen", json={"reason": "Why not"}, headers=headers
+    )
+    assert response.status_code == 409
+
+
 def test_edit_lab_records_before_and_after(client: TestClient, db: Connection) -> None:
     make_lab(db, "demo")
     lab_id = db.execute(text("SELECT id FROM labs")).scalar()

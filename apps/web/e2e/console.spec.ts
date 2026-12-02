@@ -93,4 +93,31 @@ test("console: 2FA setup, create a lab, invite, suspend", async ({ page }, testI
     await page.getByRole("button", { name: "Sign in" }).click();
   }
   await expect(unavailable).toBeVisible();
+
+  // ── Close it (decision 034): the address must be typed; then Reopen ─────
+  await page.goto("/console");
+  await page.getByRole("link", { name: labName }).click();
+  await page.getByRole("button", { name: "Close lab" }).click();
+  const closeDialog = page.getByRole("dialog");
+  await closeDialog.getByLabel("Reason").fill("End-to-end test: lab stopped");
+  await closeDialog.getByLabel(`Type ${slug} to confirm`).fill("wrong");
+  await closeDialog.getByRole("button", { name: "Close lab" }).click();
+  await expect(closeDialog.getByText(`Type ${slug} to confirm.`)).toBeVisible();
+  await closeDialog.getByLabel(`Type ${slug} to confirm`).fill(slug);
+  await closeDialog.getByRole("button", { name: "Close lab" }).click();
+  await expect(page.getByText(/^Closed on /)).toBeVisible();
+  await expect(page.getByText(/read-only archive/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit details" })).toHaveCount(0);
+
+  // The labs list keeps it apart, under "Closed labs".
+  await page.getByRole("link", { name: "← Labs" }).click();
+  const archive = page.getByRole("region", { name: "Closed labs" });
+  await expect(archive.getByRole("link", { name: labName })).toBeVisible();
+
+  await archive.getByRole("link", { name: labName }).click();
+  await page.getByRole("button", { name: "Reopen lab" }).click();
+  const reopenDialog = page.getByRole("dialog");
+  await reopenDialog.getByLabel("Reason").fill("End-to-end test: undo");
+  await reopenDialog.getByRole("button", { name: "Reopen lab" }).click();
+  await expect(page.getByText(/^Active since /)).toBeVisible();
 });

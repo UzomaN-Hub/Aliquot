@@ -53,7 +53,7 @@ class RecoveryVerifyRequest(BaseModel):
 
 
 # ── Labs ──────────────────────────────────────────────────────────────────
-LabStatusName = Literal["active", "suspended"]
+LabStatusName = Literal["active", "suspended", "closed"]
 
 
 class LabSummaryResponse(BaseModel):
@@ -64,6 +64,7 @@ class LabSummaryResponse(BaseModel):
     staff_count: int
     created_at: datetime
     suspended_at: datetime | None
+    closed_at: datetime | None
 
 
 class LabDetailResponse(LabSummaryResponse):
@@ -110,6 +111,10 @@ class UpdateLabRequest(BaseModel):
 
 class StatusChangeRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500, description="Kept in the audit log.")
+
+
+class CloseLabRequest(StatusChangeRequest):
+    confirm_slug: str = Field(max_length=40, description="The lab's address, typed out.")
 
 
 # ── Platform team (decision 019) ─────────────────────────────────────────

@@ -15,6 +15,7 @@ from app.modules.platform.schemas import (
     AccountResponse,
     AdminResponse,
     ChangePasswordRequest,
+    CloseLabRequest,
     ConfirmAuthenticatorRequest,
     CreateLabRequest,
     CreateLabResponse,
@@ -143,6 +144,7 @@ async def list_labs(_: CurrentAdmin) -> list[LabSummaryResponse]:
             staff_count=lab.staff_count,
             created_at=lab.created_at,
             suspended_at=lab.suspended_at,
+            closed_at=lab.closed_at,
         )
         for lab in await service.list_labs()
     ]
@@ -189,7 +191,7 @@ async def suspend(
     key: IdempotencyKey,
 ) -> Response:
     result = await service.change_status(
-        claims, lab_id, True, body.reason, key, client_info(request)
+        claims, lab_id, "suspend", body.reason, key, client_info(request)
     )
     return _json(result)
 
@@ -205,7 +207,45 @@ async def reactivate(
     key: IdempotencyKey,
 ) -> Response:
     result = await service.change_status(
-        claims, lab_id, False, body.reason, key, client_info(request)
+        claims, lab_id, "reactivate", body.reason, key, client_info(request)
+    )
+    return _json(result)
+
+
+@router.post(
+    "/labs/{lab_id}/close",
+    summary="Close a lab for good: archived, read-only, address retired",
+    response_model=LabDetailResponse,
+)
+async def close(
+    lab_id: UUID,
+    body: CloseLabRequest,
+    request: Request,
+    claims: CurrentAdmin,
+    key: IdempotencyKey,
+) -> Response:
+    result = await service.change_status(
+        claims,
+        lab_id,
+        "close",
+        body.reason,
+        key,
+        client_info(request),
+        confirm_slug=body.confirm_slug,
+    )
+    return _json(result)
+
+
+@router.post("/labs/{lab_id}/reopen", summary="Undo a close", response_model=LabDetailResponse)
+async def reopen(
+    lab_id: UUID,
+    body: StatusChangeRequest,
+    request: Request,
+    claims: CurrentAdmin,
+    key: IdempotencyKey,
+) -> Response:
+    result = await service.change_status(
+        claims, lab_id, "reopen", body.reason, key, client_info(request)
     )
     return _json(result)
 

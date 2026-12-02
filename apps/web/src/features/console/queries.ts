@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   changeLabStatus,
+  type LabAction,
   changePassword,
   changeTeamMember,
   confirmNewAuthenticator,
@@ -72,11 +73,13 @@ export function useChangeLabStatus(id: string) {
       action,
       reason,
       key,
+      confirmSlug,
     }: {
-      action: "suspend" | "reactivate";
+      action: LabAction;
       reason: string;
       key: string;
-    }) => changeLabStatus(id, action, reason, key),
+      confirmSlug?: string;
+    }) => changeLabStatus(id, action, reason, key, confirmSlug),
     onSuccess: (lab) => {
       queryClient.setQueryData(consoleKeys.lab(id), lab);
       return queryClient.invalidateQueries({ queryKey: consoleKeys.labs() });

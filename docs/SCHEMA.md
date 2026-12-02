@@ -26,7 +26,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 ---
 
 ## 1. Platform & tenants
-- **labs** — id, name, slug (subdomain, unique), legal_name, address, phone, email, logo_key, timezone, status (`active`/`suspended`), settings (jsonb: escalation minutes, link expiry days, pay-later allowed), suspended_at
+- **labs** — id, name, slug (subdomain, unique), legal_name, address, phone, email, logo_key, timezone, status (`active`/`suspended`/`closed`; decision 034), settings (jsonb: escalation minutes, link expiry days, pay-later allowed), suspended_at, closed_at *(set exactly when closed; slug never reused)*
 - **lab_sections** — lab_id, section (`chem_path`/`haematology`/`microbiology`), enabled
 - **platform_admins** — id, email, password_hash, totp_secret_enc, last_login_at *(no lab_id; no grants on clinical tables)*
 

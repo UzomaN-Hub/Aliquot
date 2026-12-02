@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import platform_transaction
-from app.core.enums import LabStatus
 from app.core.errors import AppError
 from app.core.ids import uuid7
 from app.core.platform_security import (
@@ -71,7 +70,7 @@ from app.modules.platform.schemas import (
 )
 from app.modules.staff import service as staff
 from app.modules.tenants import service as tenants
-from app.modules.tenants.service import LabDetail, LabSummary, NewLab
+from app.modules.tenants.service import LabAction, LabDetail, LabSummary, NewLab
 
 MAX_CODE_ATTEMPTS = 5
 LOCK_MINUTES = 15
@@ -455,6 +454,7 @@ def _detail(lab: LabDetail) -> LabDetailResponse:
         staff_count=lab.staff_count,
         created_at=lab.created_at,
         suspended_at=lab.suspended_at,
+        closed_at=lab.closed_at,
         legal_name=lab.legal_name,
         address=lab.address,
         phone=lab.phone,
@@ -563,26 +563,38 @@ async def update_lab(
         )
 
 
+_STATUS_AUDIT: dict[LabAction, str] = {
+    "suspend": "platform.lab_suspended",
+    "reactivate": "platform.lab_reactivated",
+    "close": "platform.lab_closed",
+    "reopen": "platform.lab_reopened",
+}
+
+
 async def change_status(
     claims: PlatformClaims,
     lab_id: UUID,
-    suspend: bool,
+    lab_action: LabAction,
     reason: str,
     key: str | None,
     client: ClientInfo,
+    *,
+    confirm_slug: str | None = None,
 ) -> LabDetailResponse | dict[str, Any]:
     """Suspend: staff can't sign in, public links show 'unavailable', data is kept.
-    Reactivate restores everything (FLOWS.md §1)."""
+    Reactivate restores everything (FLOWS.md §1). Close: the same, for good, and the
+    console keeps the lab read-only; Reopen undoes it (decision 034)."""
 
     async def action() -> tuple[LabDetailResponse, dict[str, Any]]:
-        target = LabStatus.SUSPENDED if suspend else LabStatus.ACTIVE
-        lab = await tenants.set_lab_status(session, lab_id, target)
+        lab = await tenants.change_lab_status(
+            session, lab_id, lab_action, confirm_slug=confirm_slug
+        )
         await audit.record(
             session,
             lab_id=lab_id,
             actor_type=ActorType.PLATFORM_ADMIN,
             actor_id=claims.admin_id,
-            action="platform.lab_suspended" if suspend else "platform.lab_reactivated",
+            action=_STATUS_AUDIT[lab_action],
             entity="lab",
             entity_id=lab_id,
             after={"reason": reason.strip()},
@@ -596,7 +608,7 @@ async def change_status(
             session,
             claims.admin_id,
             key,
-            request_hash([str(lab_id), suspend, reason]),
+            request_hash([str(lab_id), lab_action, reason, confirm_slug]),
             action,
         )
 
