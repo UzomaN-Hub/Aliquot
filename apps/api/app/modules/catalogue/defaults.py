@@ -13,7 +13,9 @@ safer than a wrong one.
 Prices are not set: each lab enters its own, and a test without a price can't be
 requested (Stage 5). Haematology and Microbiology defaults arrive in their stages.
 
-Reviewed by: (pending, Uzoma, medical lab scientist)
+Accepted 2 Dec 2026 by Uzoma (medical lab scientist) as editable starting points:
+every lab sets its own ranges in the catalogue editor, so these are where a lab
+begins, not values it must keep.
 """
 
 from dataclasses import dataclass, field

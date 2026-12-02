@@ -1,6 +1,6 @@
 # 028 — The test catalogue: defaults, adult-only ranges, retired not deleted
 
-**Date:** 2026-12-02 · **Status:** Accepted (reference values pending Uzoma's review)
+**Date:** 2026-12-02 · **Status:** Accepted
 
 ## Context
 Stage 4's gate is "Manager configures the lab". FLOWS §2.4: the catalogue "starts from Aliquot's default catalogue; Manager edits prices, ranges, critical limits, turnaround times". The catalogue decides the flags on patient results, so a wrong default range is a patient-safety problem, not a cosmetic one.
@@ -36,5 +36,5 @@ Stage 4's gate is "Manager configures the lab". FLOWS §2.4: the catalogue "star
 - **Free-text formulas:** unsafe to evaluate, impossible to test.
 
 ## Consequences
-- The default numbers need a qualified reviewer (Uzoma) before any real lab uses them. The file says "Reviewed by: pending".
+- Uzoma (medical lab scientist) accepted the defaults as editable starting points: every lab sets its own ranges, and the editor gives the Manager full control.
 - Stage 7 picks the patient's range by sex and age in days, and must say "no reference range for this age" rather than guess.
