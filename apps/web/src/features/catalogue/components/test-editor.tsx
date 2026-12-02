@@ -7,7 +7,7 @@ import { useFieldArray, useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/choice";
-import { Field, Input } from "@/components/ui/field";
+import { Field, FieldRow, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
@@ -171,10 +171,10 @@ function TestSettings({ lab, test }: { lab: string; test: TestDetail }) {
       className="flex flex-col gap-6 border-y border-hairline py-8"
     >
       <FormError message={formError} />
-      <div className="grid gap-6 sm:grid-cols-3">
-        <Field label="Name" error={errors.name?.message} className="sm:col-span-3">
-          <Input autoComplete="off" {...register("name")} />
-        </Field>
+      <Field label="Name" error={errors.name?.message}>
+        <Input autoComplete="off" {...register("name")} />
+      </Field>
+      <FieldRow columns={3}>
         <Field
           label="Price (₦)"
           hint={test.price_kobo === null ? "Not set yet: front desk can't request it." : undefined}
@@ -185,10 +185,10 @@ function TestSettings({ lab, test }: { lab: string; test: TestDetail }) {
         <Field label="Turnaround (minutes)" error={errors.tat_minutes?.message}>
           <Input inputMode="numeric" mono {...register("tat_minutes")} />
         </Field>
-        <div className="flex items-end pb-2">
-          <Checkbox label="Offered" hint="Front desk can request it." {...register("active")} />
-        </div>
-      </div>
+        <Field label="Status">
+          <Checkbox label="Offered: front desk can request it" {...register("active")} />
+        </Field>
+      </FieldRow>
       <div className="flex items-center gap-6">
         <Button type="submit" size="lg" pending={isSubmitting} pendingLabel="Saving…">
           Save changes

@@ -116,3 +116,5 @@ Sentence case. Say what happened, then what to do. No "Oops", "successfully", "p
 - **/styleguide route** renders every component and state on one page: a living catalogue and the visual-regression baseline, not an approval gate.
 - **Screenshot review.** Each finished page is screenshotted (Playwright) and checked against this file before it's marked done.
 - **Lint:** ESLint bans raw hex values and arbitrary Tailwind colour classes in app code.
+
+**Fields side by side (2 Dec 2026):** put them in a `FieldRow` (`components/ui/field.tsx`). Each Field has three parts (label and hint · control · error), and the row lines those parts up across columns with CSS subgrid, so a hint or an error on one field never pushes its neighbour's box out of line. One FieldRow per visual row; on phones fields stack. A composite control (age + unit) is ONE Field.

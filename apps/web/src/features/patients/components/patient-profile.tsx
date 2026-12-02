@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/choice";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, FieldRow, Input, Textarea } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
@@ -196,7 +196,7 @@ function CorrectDetails({ lab, patient, today }: { lab: string; patient: Patient
           <Field label="Other names" error={errors.other_names?.message}>
             <Input autoComplete="off" {...register("other_names")} />
           </Field>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <FieldRow>
             <Field label="Sex">
               <Select {...register("sex")}>
                 <option value="F">Female</option>
@@ -206,7 +206,7 @@ function CorrectDetails({ lab, patient, today }: { lab: string; patient: Patient
             <Field label="Date of birth" error={errors.date_of_birth?.message}>
               <Input type="date" max={today} {...register("date_of_birth")} />
             </Field>
-          </div>
+          </FieldRow>
           <Field label="Phone" optional error={errors.phone?.message}>
             <Input type="tel" autoComplete="off" {...register("phone")} />
           </Field>

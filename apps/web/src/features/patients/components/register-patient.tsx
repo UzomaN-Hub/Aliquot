@@ -8,9 +8,10 @@ import { useForm, useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/choice";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { controlClasses, Field, FieldRow, Input, Textarea } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { toApiError } from "@/lib/api/client";
+import { cn } from "@/lib/cn";
 import { labToday } from "@/lib/format/patients";
 import { useSessionStore } from "@/stores/session";
 
@@ -142,13 +143,15 @@ export function RegisterPatient() {
 
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="stagger flex flex-col gap-6">
         <FormError message={formError} />
-        <div className="grid gap-6 sm:grid-cols-2">
+        <FieldRow>
           <Field label="Surname" error={errors.surname?.message}>
             <Input autoComplete="off" {...field("surname")} />
           </Field>
           <Field label="Other names" error={errors.other_names?.message}>
             <Input autoComplete="off" {...field("other_names")} />
           </Field>
+        </FieldRow>
+        <FieldRow>
           <Field label="Sex" error={errors.sex?.message}>
             <Select {...field("sex")}>
               <option value="">Choose…</option>
@@ -157,30 +160,36 @@ export function RegisterPatient() {
             </Select>
           </Field>
           {ageKnownOnly ? (
-            <div className="flex gap-3">
-              <Field label="Age" error={errors.age_value?.message} className="flex-1">
-                <Input inputMode="numeric" mono {...field("age_value")} />
-              </Field>
-              <Field label="In" className="w-36">
-                <Select {...field("age_unit")}>
+            // One field (number + unit), so it lines up with Sex like a birth date does.
+            <Field label="Age" error={errors.age_value?.message}>
+              <div className="flex gap-3">
+                <Input inputMode="numeric" mono className="flex-1" {...field("age_value")} />
+                <select
+                  aria-label="Age in"
+                  className={cn(
+                    controlClasses(false, "md"),
+                    "w-36 cursor-pointer bg-surface-raised",
+                  )}
+                  {...field("age_unit")}
+                >
                   <option value="years">years</option>
                   <option value="months">months</option>
                   <option value="days">days</option>
-                </Select>
-              </Field>
-            </div>
+                </select>
+              </div>
+            </Field>
           ) : (
             <Field label="Date of birth" error={errors.date_of_birth?.message}>
               <Input type="date" max={today} {...field("date_of_birth")} />
             </Field>
           )}
-        </div>
+        </FieldRow>
         <Checkbox
           label="Only the age is known"
           hint="We'll estimate the birth date from it and mark it as estimated."
           {...field("ageKnownOnly")}
         />
-        <div className="grid gap-6 sm:grid-cols-2">
+        <FieldRow>
           <Field
             label="Phone"
             optional
@@ -192,10 +201,12 @@ export function RegisterPatient() {
           <Field label="Hospital number" optional error={errors.hospital_no?.message}>
             <Input autoComplete="off" mono {...field("hospital_no")} />
           </Field>
+        </FieldRow>
+        <FieldRow>
           <Field label="Email" optional error={errors.email?.message}>
             <Input type="email" autoComplete="off" {...field("email")} />
           </Field>
-        </div>
+        </FieldRow>
         <Field label="Address" optional error={errors.address?.message}>
           <Textarea rows={2} {...field("address")} />
         </Field>

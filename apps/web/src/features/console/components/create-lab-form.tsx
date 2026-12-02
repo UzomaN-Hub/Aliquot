@@ -7,9 +7,10 @@ import { useForm, useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/choice";
-import { Field, Input } from "@/components/ui/field";
+import { Field, FieldRow, fieldRowClasses, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { toApiError } from "@/lib/api/client";
+import { cn } from "@/lib/cn";
 import { sectionLabels } from "@/lib/format/labels";
 
 import { newIdempotencyKey, useCreateLab } from "../queries";
@@ -102,9 +103,9 @@ export function CreateLabForm() {
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-12">
         <FormError message={formError} />
 
-        <fieldset className="grid gap-6 sm:grid-cols-2">
+        <fieldset className="flex flex-col gap-6">
           <legend className="mb-4 text-title font-medium">The lab</legend>
-          <Field label="Name" error={errors.name?.message} className="sm:col-span-2">
+          <Field label="Name" error={errors.name?.message}>
             <Input
               size="lg"
               autoComplete="organization"
@@ -119,7 +120,6 @@ export function CreateLabForm() {
             label="Address on the platform"
             hint={`Staff sign in at /l/${slug || "…"}/sign-in. It can't change later.`}
             error={errors.slug?.message}
-            className="sm:col-span-2"
           >
             <Input
               mono
@@ -128,41 +128,40 @@ export function CreateLabForm() {
               {...register("slug", { onChange: () => setSlugEdited(true) })}
             />
           </Field>
-          <Field
-            label="Street address"
-            optional
-            error={errors.address?.message}
-            className="sm:col-span-2"
-          >
+          <Field label="Street address" optional error={errors.address?.message}>
             <Input autoComplete="street-address" {...register("address")} />
           </Field>
-          <Field label="Phone" optional error={errors.phone?.message}>
-            <Input type="tel" autoComplete="tel" {...register("phone")} />
-          </Field>
-          <Field label="Email" optional error={errors.email?.message}>
-            <Input type="email" autoComplete="email" {...register("email")} />
-          </Field>
-          <Field
-            label="Registered name"
-            optional
-            hint="If it differs from the name above."
-            error={errors.legal_name?.message}
-          >
-            <Input {...register("legal_name")} />
-          </Field>
-          <Field
-            label="Timezone"
-            hint="Times on results and reports use it."
-            error={errors.timezone?.message}
-          >
-            <Select {...register("timezone")}>
-              {timezones().map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone.replaceAll("_", " ")}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <FieldRow>
+            <Field label="Phone" optional error={errors.phone?.message}>
+              <Input type="tel" autoComplete="tel" {...register("phone")} />
+            </Field>
+            <Field label="Email" optional error={errors.email?.message}>
+              <Input type="email" autoComplete="email" {...register("email")} />
+            </Field>
+          </FieldRow>
+          <FieldRow>
+            <Field
+              label="Registered name"
+              optional
+              hint="If it differs from the name above."
+              error={errors.legal_name?.message}
+            >
+              <Input {...register("legal_name")} />
+            </Field>
+            <Field
+              label="Timezone"
+              hint="Times on results and reports use it."
+              error={errors.timezone?.message}
+            >
+              <Select {...register("timezone")}>
+                {timezones().map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone.replaceAll("_", " ")}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </FieldRow>
         </fieldset>
 
         <fieldset className="flex flex-col gap-2">
@@ -188,7 +187,7 @@ export function CreateLabForm() {
           )}
         </fieldset>
 
-        <fieldset className="grid gap-6 sm:grid-cols-2">
+        <fieldset className={cn(fieldRowClasses, "sm:grid-cols-2")}>
           <legend className="mb-4 text-title font-medium">First Manager</legend>
           <Field label="Full name" error={errors.manager_name?.message}>
             <Input autoComplete="off" {...register("manager_name")} />

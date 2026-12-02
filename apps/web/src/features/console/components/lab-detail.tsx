@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/choice";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, FieldRow, Input, Textarea } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
@@ -162,36 +162,35 @@ function EditLab({ lab, onDone }: { lab: Lab; onDone: () => void }) {
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-8">
       <FormError message={formError} />
-      <div className="grid gap-6 sm:grid-cols-2">
-        <Field label="Name" error={errors.name?.message} className="sm:col-span-2">
+      <div className="flex flex-col gap-6">
+        <Field label="Name" error={errors.name?.message}>
           <Input size="lg" {...register("name")} />
         </Field>
-        <Field
-          label="Street address"
-          optional
-          error={errors.address?.message}
-          className="sm:col-span-2"
-        >
+        <Field label="Street address" optional error={errors.address?.message}>
           <Input {...register("address")} />
         </Field>
-        <Field label="Phone" optional error={errors.phone?.message}>
-          <Input type="tel" {...register("phone")} />
-        </Field>
-        <Field label="Email" optional error={errors.email?.message}>
-          <Input type="email" {...register("email")} />
-        </Field>
-        <Field label="Registered name" optional error={errors.legal_name?.message}>
-          <Input {...register("legal_name")} />
-        </Field>
-        <Field label="Timezone" error={errors.timezone?.message}>
-          <Select {...register("timezone")}>
-            {timezones().map((zone) => (
-              <option key={zone} value={zone}>
-                {zone.replaceAll("_", " ")}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <FieldRow>
+          <Field label="Phone" optional error={errors.phone?.message}>
+            <Input type="tel" {...register("phone")} />
+          </Field>
+          <Field label="Email" optional error={errors.email?.message}>
+            <Input type="email" {...register("email")} />
+          </Field>
+        </FieldRow>
+        <FieldRow>
+          <Field label="Registered name" optional error={errors.legal_name?.message}>
+            <Input {...register("legal_name")} />
+          </Field>
+          <Field label="Timezone" error={errors.timezone?.message}>
+            <Select {...register("timezone")}>
+              {timezones().map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone.replaceAll("_", " ")}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </FieldRow>
       </div>
       <div className="flex items-center gap-6 border-t border-hairline pt-8">
         <Button type="submit" size="lg" pending={isSubmitting} pendingLabel="Saving…">
