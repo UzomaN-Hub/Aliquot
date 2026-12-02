@@ -246,3 +246,11 @@ async def lab_slug(session: AsyncSession, lab_id: UUID) -> str:
     if lab is None:
         raise lab_not_found()
     return lab.slug
+
+
+async def lab_timezone(session: AsyncSession, lab_id: UUID) -> ZoneInfo:
+    """The lab's own timezone: "today" for ages and dates is the lab's today."""
+    lab = await repository.get_lab(session, lab_id)
+    if lab is None:
+        raise lab_not_found()
+    return ZoneInfo(lab.timezone)

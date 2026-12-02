@@ -8,6 +8,7 @@ from app.modules.audit import models as audit_models
 from app.modules.auth import models as auth_models
 from app.modules.catalogue import models as catalogue_models
 from app.modules.idempotency import models as idempotency_models
+from app.modules.patients import models as patients_models
 from app.modules.platform import models as platform_models
 from app.modules.staff import models as staff_models
 from app.modules.tenants import models as tenants_models
@@ -17,6 +18,7 @@ __all__ = [
     "auth_models",
     "catalogue_models",
     "idempotency_models",
+    "patients_models",
     "platform_models",
     "staff_models",
     "tenants_models",
