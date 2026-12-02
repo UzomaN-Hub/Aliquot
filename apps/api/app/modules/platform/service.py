@@ -324,7 +324,7 @@ async def verify_recovery(
 async def refresh(refresh_token: str, client: ClientInfo) -> PlatformSignedIn:
     now = datetime.now(UTC)
     result: PlatformSignedIn | None = None
-    idle = timedelta(hours=get_settings().session_idle_hours)
+    idle = timedelta(minutes=get_settings().session_idle_minutes)
     async with platform_transaction() as session:
         current = await repository.get_session_by_token_hash(session, hash_token(refresh_token))
         if current is None:
@@ -389,10 +389,19 @@ async def require_live_session(claims: PlatformClaims) -> None:
     """A console token is honoured only while its admin is active and its session is
     live, so deactivating someone (or signing out everywhere) takes effect at once,
     not when their 15-minute token runs out."""
+    now = datetime.now(UTC)
+    idle = timedelta(minutes=get_settings().session_idle_minutes)
     async with platform_transaction() as session:
         admin = await repository.get_admin(session, claims.admin_id)
         live = await repository.get_live_session(session, claims.session_id)
-    if admin is None or not admin.active or live is None or live.admin_id != admin.id:
+        if live is not None and (now >= live.expires_at or now - live.last_used_at > idle):
+            # Idle too long (decision 030): end the device session, refresh included.
+            await repository.revoke_family(session, live.family_id, now)
+            live = None
+        ok = admin is not None and admin.active and live is not None and live.admin_id == admin.id
+        if ok and live is not None and now - live.last_used_at > auth.ACTIVITY_RECORD_EVERY:
+            live.last_used_at = now
+    if not ok:
         raise session_ended()
 
 

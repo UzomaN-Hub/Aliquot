@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ApiError, apiRequest } from "@/lib/api/client";
+import { announce } from "@/lib/auth/session-sync";
 import { useConsoleSession, type ConsoleSession } from "@/stores/console-session";
 
 import {
@@ -110,6 +111,7 @@ async function withToken<T>(call: (token: string) => Promise<T>): Promise<T> {
   }
   if (!session) {
     store.clearSession();
+    announce("console", { type: "signed-out", reason: "ended" });
     throw new ApiError(401, "session_ended", "Your session has ended. Sign in again.");
   }
   try {
@@ -121,6 +123,7 @@ async function withToken<T>(call: (token: string) => Promise<T>): Promise<T> {
     const fresh = await refreshConsole();
     if (!fresh) {
       store.clearSession();
+      announce("console", { type: "signed-out", reason: "ended" });
       throw error;
     }
     store.setSession(fresh);
@@ -301,3 +304,7 @@ export function confirmNewAuthenticator(challenge: string, code: string, idempot
     }),
   );
 }
+
+/** While someone is working, tell the server (15-minute idle limit, decision 030). */
+export const pingConsole = () =>
+  withToken((token) => apiRequest("/platform/auth/me", null, { accessToken: token }));

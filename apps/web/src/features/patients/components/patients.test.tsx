@@ -11,7 +11,10 @@ import { PatientSearch } from "./patient-search";
 import { RegisterPatient } from "./register-patient";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push, replace: vi.fn() }),
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (status: number, body: unknown) =>

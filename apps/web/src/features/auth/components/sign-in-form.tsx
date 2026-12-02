@@ -1,17 +1,19 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { AuthLead, AuthNote, AuthTitle, SoonLink } from "@/components/patterns/auth-frame";
 import { RecoveryCodesView } from "@/components/patterns/recovery-codes";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { PasswordInput } from "@/components/ui/password-input";
 import { toApiError } from "@/lib/api/client";
+import { announce } from "@/lib/auth/session-sync";
 import { useSessionStore } from "@/stores/session";
 
 import { signIn, verifyCode, verifyRecoveryCode, type Verified } from "../api";
@@ -53,6 +55,9 @@ export function SignInForm({ lab, labName }: { lab: string; labName: string }) {
 
   function open() {
     setOpening(true); // keep the button busy until the next page takes over
+    const signedIn = useSessionStore.getState().session;
+    // A tab still showing someone else's session reloads into this one (decision 030).
+    if (signedIn) announce(`lab:${lab}`, { type: "signed-in", userId: signedIn.user.id });
     router.replace(`/l/${lab}`);
   }
 
@@ -197,6 +202,11 @@ function PasswordStep({
 
   return (
     <>
+      {/* Reads the address, which only exists in the browser: the rest of the page
+          can still be prerendered (Cache Components). */}
+      <Suspense fallback={null}>
+        <SignedOutNotice />
+      </Suspense>
       <AuthTitle lead="Welcome" accent="back" />
       <AuthLead>Sign in to {labName} with your work email.</AuthLead>
       <form
@@ -448,5 +458,21 @@ function RecoveryStep({
         </div>
       </form>
     </>
+  );
+}
+
+/** Why they're back at sign-in, when it wasn't their own click (decision 030). */
+function SignedOutNotice() {
+  const reason = useSearchParams().get("signed_out");
+  const text: Record<string, string> = {
+    idle: "You were signed out after 15 minutes without activity, to keep patient data safe on this computer.",
+    elsewhere: "You were signed out in another tab.",
+    ended: "Your session has ended. Sign in again.",
+  };
+  if (!reason || !(reason in text)) return null;
+  return (
+    <Banner severity="info" className="mb-8">
+      {text[reason]}
+    </Banner>
   );
 }

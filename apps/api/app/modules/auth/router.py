@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.core.config import get_settings
@@ -53,11 +51,11 @@ def _user(account: StaffAccount) -> UserResponse:
 
 
 def _respond(signed_in: service.SignedIn, response: Response) -> SessionResponse:
-    max_age = int((signed_in.refresh_expires_at - datetime.now(UTC)).total_seconds())
+    # No max_age or expires: a browser-session cookie, gone when the browser closes
+    # (decision 030). The server still ends the session after 7 days or 15 idle minutes.
     response.set_cookie(
         cookie_name(signed_in.lab.slug),
         signed_in.refresh_token,
-        max_age=max(max_age, 0),
         path=COOKIE_PATH,
         secure=_secure(),
         httponly=True,

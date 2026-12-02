@@ -14,14 +14,22 @@ export type Session = {
   lab: { name: string; slug: string; timezone: string };
 };
 
+/** Why the session ended, when it did: the SessionGate turns this into ONE redirect
+ *  to sign-in with the reason (decision 030). Two places redirecting raced before. */
+export type EndedReason = "user" | "idle" | "elsewhere" | "ended";
+
 type SessionState = {
   session: Session | null;
+  ended: EndedReason | null;
   setSession: (session: Session) => void;
   clearSession: () => void;
+  endSession: (reason: EndedReason) => void;
 };
 
 export const useSessionStore = create<SessionState>()((set) => ({
   session: null,
-  setSession: (session) => set({ session }),
+  ended: null,
+  setSession: (session) => set({ session, ended: null }),
   clearSession: () => set({ session: null }),
+  endSession: (reason) => set({ session: null, ended: reason }),
 }));

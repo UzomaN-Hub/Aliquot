@@ -8,7 +8,10 @@ import { useSessionStore } from "@/stores/session";
 import { SignInForm } from "./sign-in-form";
 
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace }),
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 

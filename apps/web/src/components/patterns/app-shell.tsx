@@ -1,13 +1,17 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
+import { pingSession } from "@/features/auth/api";
 import { useSignOut } from "@/features/auth/hooks";
+import { openAuthChannel } from "@/lib/auth/session-sync";
+import { useIdleTimeout } from "@/lib/auth/use-idle-timeout";
 import { firstName, roleLabels } from "@/lib/format/labels";
 import { useSessionStore } from "@/stores/session";
 
 import { AppMenu, type MenuDestination } from "./app-menu";
+import { IdleWarning } from "./idle-warning";
 import { PageEnter } from "./page-enter";
 import { TopBar } from "./top-bar";
 
@@ -24,6 +28,29 @@ export function AppShell({ children }: { children: ReactNode }) {
     () =>
       new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } }),
   );
+  const endSession = useSessionStore((state) => state.endSession);
+  const slug = session?.lab.slug ?? "";
+  const userId = session?.user.id;
+
+  // Another tab signed out, timed out or signed in as someone else (decision 030).
+  useEffect(() => {
+    if (!slug) return;
+    const channel = openAuthChannel(`lab:${slug}`, (message) => {
+      if (message.type === "signed-in") {
+        if (message.userId !== userId) window.location.reload();
+        return;
+      }
+      queryClient.clear();
+      endSession(message.reason === "idle" ? "idle" : "elsewhere"); // the gate redirects
+    });
+    return channel.close;
+  }, [slug, userId, queryClient, endSession]);
+
+  const idle = useIdleTimeout({
+    scope: `lab:${slug}`,
+    onIdle: () => void signOut("idle"),
+    keepAlive: () => pingSession(slug),
+  });
   if (!session) return null; // the SessionGate above guarantees a session
 
   const base = `/l/${session.lab.slug}`;
@@ -45,6 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <IdleWarning secondsLeft={idle.secondsLeft} onStay={idle.stay} />
       <div className="min-h-dvh">
         <TopBar
           home={base}
@@ -71,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 email={session.user.email}
                 detail={`${roles.join(", ")} · ${session.lab.name}`}
                 destinations={destinations}
-                onSignOut={() => void signOut()}
+                onSignOut={() => void signOut("user")}
                 signingOut={pending}
               />
             </>

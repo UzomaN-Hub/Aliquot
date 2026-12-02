@@ -22,12 +22,20 @@ export function SessionGate({ fallback, children }: { fallback: ReactNode; child
   const router = useRouter();
   const session = useSessionStore((state) => state.session);
   const setSession = useSessionStore((state) => state.setSession);
+  const ended = useSessionStore((state) => state.ended);
   const ready = session?.lab.slug === lab;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (ready) return;
+    if (ended) {
+      // The session was just ended here or in another tab: straight to sign-in, saying
+      // why. Never refresh: that's how a just-ended session could come back.
+      const reason = ended === "user" ? "" : `?signed_out=${ended}`;
+      router.replace(`/l/${lab}/sign-in${reason}`);
+      return;
+    }
     let cancelled = false;
     refreshSession(lab)
       .then((restored) => {
@@ -41,7 +49,7 @@ export function SessionGate({ fallback, children }: { fallback: ReactNode; child
     return () => {
       cancelled = true;
     };
-  }, [lab, ready, router, setSession, attempt]);
+  }, [lab, ready, ended, router, setSession, attempt]);
 
   if (failed) {
     return (
