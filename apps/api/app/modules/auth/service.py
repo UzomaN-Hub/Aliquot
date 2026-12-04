@@ -655,12 +655,15 @@ async def sign_out(lab_slug: str, refresh_token: str | None, client: ClientInfo)
         return  # unknown lab: nothing to sign out of
 
 
-async def require_live_session(claims: AccessClaims) -> None:
+async def require_live_session(claims: AccessClaims, *, record_activity: bool = True) -> None:
     """Every signed-in request passes through here (decision 025). A token is honoured
     only while its session is live, its person is active and its lab is active, so
     signing someone out, deactivating them or suspending the lab takes effect on the
     very next request, not when the 15-minute token runs out. It also enforces the idle
-    limit on every request, and records activity so working never counts as idle."""
+    limit on every request, and records activity so working never counts as idle.
+
+    The live stream re-checks with record_activity=False: an open worklist alone must
+    not keep a shared computer signed in (decision 036)."""
     now = datetime.now(UTC)
     async with lab_transaction(claims.lab_id) as session:
         row = await repository.get_live_session(session, claims.session_id, claims.user_id)
@@ -674,7 +677,12 @@ async def require_live_session(claims: AccessClaims) -> None:
             and await staff.is_active(session, claims.user_id)
             and await tenants.is_lab_active(session, claims.lab_id)
         )
-        if live and row is not None and now - row.last_used_at > ACTIVITY_RECORD_EVERY:
+        if (
+            record_activity
+            and live
+            and row is not None
+            and now - row.last_used_at > ACTIVITY_RECORD_EVERY
+        ):
             await repository.touch_session(session, row.id, now)
     if not live:
         raise session_ended()

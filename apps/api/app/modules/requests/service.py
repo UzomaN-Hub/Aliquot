@@ -24,7 +24,7 @@ from app.modules.idempotency import service as idempotency
 from app.modules.idempotency.service import request_hash
 from app.modules.patients import service as patients
 from app.modules.requests import repository
-from app.modules.requests.models import LabRequest, PaymentStatus, RequestItem
+from app.modules.requests.models import LabRequest, PaymentStatus, Priority, RequestItem
 from app.modules.requests.schemas import (
     ContainerOut,
     CreateRequest,
@@ -106,6 +106,7 @@ async def _containers(session: AsyncSession, request: LabRequest) -> list[sample
         lab_id=request.lab_id,
         request_id=request.id,
         lab_no=request.lab_no,
+        is_stat=request.priority is Priority.STAT,
         items=[
             SampleItem(
                 test_id=s.test_id,
@@ -204,6 +205,7 @@ async def create(
             lab_id=claims.lab_id,
             request_id=request.id,
             lab_no=request.lab_no,
+            is_stat=request.priority is Priority.STAT,
             items=[
                 SampleItem(
                     test_id=t.id,
@@ -324,6 +326,16 @@ async def for_bench(session: AsyncSession, request_id: UUID) -> BenchRequestInfo
     request = await repository.get(session, request_id)
     if request is None:
         raise request_not_found()
+    return _bench_info(request)
+
+
+async def for_bench_many(
+    session: AsyncSession, request_ids: list[UUID]
+) -> dict[UUID, BenchRequestInfo]:
+    return {r.id: _bench_info(r) for r in await repository.many(session, list(set(request_ids)))}
+
+
+def _bench_info(request: LabRequest) -> BenchRequestInfo:
     return BenchRequestInfo(
         id=request.id,
         lab_no=request.lab_no,

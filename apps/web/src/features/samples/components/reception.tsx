@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 
 import { Banner } from "@/components/ui/banner";
@@ -27,6 +28,9 @@ import {
 
 type Done = { barcode: string; outcome: string };
 
+// Loaded only when someone opens the camera (FRONTEND.md: heavy parts load on demand).
+const CameraScanner = dynamic(() => import("./camera-scanner"), { ssr: false });
+
 /**
  * Sample reception (PAGES.md 19, FLOWS §4.1, decision 035). A USB scanner types the
  * barcode and presses Enter, so the field is the whole workflow: scan, check, Receive,
@@ -46,6 +50,7 @@ export function Reception() {
   const [notice, setNotice] = useState<string | null>(null);
   const receive = useReceiveSample(lab);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [camera, setCamera] = useState(false);
 
   function nextTube(outcome: Done) {
     setDone((list) => [outcome, ...list]);
@@ -56,7 +61,11 @@ export function Reception() {
 
   async function look(event: React.FormEvent) {
     event.preventDefault();
-    const barcode = cleanBarcode(code);
+    await find(code);
+  }
+
+  async function find(raw: string) {
+    const barcode = cleanBarcode(raw);
     setLookupError(null);
     setActionError(null);
     setNotice(null);
@@ -119,7 +128,23 @@ export function Reception() {
         <Button type="submit" variant="link" size="lg" pending={looking} pendingLabel="Finding…">
           Find
         </Button>
+        {!camera && (
+          <Button variant="link" size="lg" onClick={() => setCamera(true)}>
+            Use camera
+          </Button>
+        )}
       </form>
+
+      {camera && (
+        <CameraScanner
+          onClose={() => setCamera(false)}
+          onCode={(scanned) => {
+            setCamera(false);
+            setCode(scanned);
+            void find(scanned);
+          }}
+        />
+      )}
 
       {notice && <Banner severity="success">{notice}</Banner>}
 

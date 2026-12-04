@@ -59,3 +59,9 @@ async def for_patient(session: AsyncSession, patient_id: UUID) -> list[LabReques
         .limit(50)
     )
     return list(rows)
+
+
+async def many(session: AsyncSession, request_ids: list[UUID]) -> list[LabRequest]:
+    if not request_ids:
+        return []
+    return list(await session.scalars(select(LabRequest).where(LabRequest.id.in_(request_ids))))

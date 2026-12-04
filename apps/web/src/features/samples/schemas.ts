@@ -68,3 +68,28 @@ export const statusLabels: Record<SampleStatus, string> = {
 /** A scanned or typed barcode, as the database stores it. */
 export const BARCODE = /^[0-9]{6}-[0-9]{4}-[A-Z]{2}[0-9]{1,2}$/;
 export const cleanBarcode = (value: string) => value.trim().toUpperCase();
+
+/** GET /v1/samples/worklist (decision 036). Patient details only in this body. */
+export const worklistSchema = z.object({
+  section,
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      barcode: z.string(),
+      status: sampleStatus,
+      is_stat: z.boolean(),
+      specimen_name: z.string(),
+      tests: z.array(z.string()),
+      received_at: z.string().nullable(),
+      due_at: z.string().nullable(),
+      lab_no: z.string(),
+      patient_name: z.string(),
+      sex: z.enum(["M", "F"]),
+      date_of_birth: z.string(),
+      dob_estimated: z.boolean(),
+    }),
+  ),
+  truncated: z.boolean(),
+});
+export type Worklist = z.infer<typeof worklistSchema>;
+export type Section = z.infer<typeof section>;

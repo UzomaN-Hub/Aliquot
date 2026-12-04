@@ -105,6 +105,17 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await tube.getByRole("button", { name: "Mark collected" }).click();
   await expect(tube.getByText(/^Collected /)).toBeVisible();
 
+  // The section's worklist is open on another computer (decision 036).
+  const watching = await browser.newContext();
+  const watcher = await watching.newPage();
+  await watcher.goto("/l/tavnit/sign-in");
+  await watcher.getByLabel("Email").fill(SCIENTIST);
+  await watcher.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await watcher.getByRole("button", { name: "Sign in" }).click();
+  await watcher.getByRole("link", { name: "Worklist", exact: true }).click();
+  await expect(watcher.getByText(/live: new samples appear/)).toBeVisible();
+  await expect(watcher.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
+
   const bench = await browser.newContext();
   const scientist = await bench.newPage();
   await scientist.goto("/l/tavnit/sign-in");
@@ -121,6 +132,13 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(scientist.getByText(new RegExp(`^Received ${number}-CP1, due`))).toBeVisible();
   await expect(scientist.getByLabel("Barcode")).toBeFocused();
   await bench.close();
+
+  // ...and the sample appears on that worklist by itself: no reload (the Stage 6 gate).
+  const arrived = watcher.getByRole("row", { name: `Sample ${number}-CP1` });
+  await expect(arrived).toBeVisible({ timeout: 10_000 });
+  await expect(arrived).toContainText(`OKONKWO, Emeka${run}`);
+  await expect(arrived).toContainText("STAT");
+  await watching.close();
 
   await page.reload();
   await expect(tube).toContainText("Received");

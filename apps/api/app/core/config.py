@@ -31,8 +31,12 @@ class Settings(BaseSettings):
     # The owner role. Used only by Alembic migrations and dev scripts, never by the API.
     migration_database_url: str | None = None
 
-    # Where people open the web app; used to build invite and reset links.
+    # Where people open the web app; used to build invite and reset links, and the
+    # only origin allowed to open the live stream (decision 036).
     public_web_url: str
+    # Where browsers reach this API directly, for the live stream only (everything else
+    # goes through the web's proxy). Unset locally: the request's own address is used.
+    public_api_url: str | None = None
     # Encrypts super-admin 2FA secrets at rest (a Fernet key: 44 url-safe base64 chars).
     totp_encryption_key: SecretStr
 

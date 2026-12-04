@@ -56,6 +56,7 @@ class Sample(Base):
     rejection_reason: Mapped[str | None]
     due_at: Mapped[datetime | None]
     recollection_of_id: Mapped[UUID | None]
+    is_stat: Mapped[bool] = mapped_column(server_default="false")  # copied (decision 036)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

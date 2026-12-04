@@ -3,7 +3,8 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.samples.models import Sample, SampleEvent, SampleTest
+from app.core.enums import Section
+from app.modules.samples.models import Sample, SampleEvent, SampleStatus, SampleTest
 
 # Every query runs inside a lab-scoped transaction: RLS adds the lab filter.
 
@@ -71,3 +72,21 @@ async def recollection_of(session: AsyncSession, sample_id: UUID) -> str | None:
     return await session.scalar(
         select(Sample.barcode).where(Sample.recollection_of_id == sample_id)
     )
+
+
+WORKLIST_LIMIT = 300
+
+
+async def worklist(session: AsyncSession, section: Section) -> list[Sample]:
+    """A section's samples on the bench, STAT first, then the earliest due. Matches
+    samples_worklist_idx (migration 0014) column for column, so no sort is needed."""
+    rows = await session.scalars(
+        select(Sample)
+        .where(
+            Sample.section == section,
+            Sample.status.in_([SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS]),
+        )
+        .order_by(Sample.is_stat.desc(), Sample.due_at)
+        .limit(WORKLIST_LIMIT)
+    )
+    return list(rows)

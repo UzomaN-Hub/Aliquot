@@ -132,3 +132,9 @@ async def search_doctors(session: AsyncSession, text: str | None) -> list[Doctor
 
 async def doctor_by_phone(session: AsyncSession, phone: str) -> Doctor | None:
     return await session.scalar(select(Doctor).where(Doctor.phone == phone).limit(1))
+
+
+async def many(session: AsyncSession, patient_ids: list[UUID]) -> list[Patient]:
+    if not patient_ids:
+        return []
+    return list(await session.scalars(select(Patient).where(Patient.id.in_(patient_ids))))

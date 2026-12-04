@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import realtime
 from app.core.db import lab_transaction
 from app.core.enums import Section
 from app.core.errors import AppError
@@ -34,6 +35,8 @@ from app.modules.samples.schemas import (
     CollectRequest,
     RejectRequest,
     SampleOut,
+    WorklistItem,
+    WorklistOut,
 )
 
 if TYPE_CHECKING:
@@ -91,6 +94,7 @@ async def create_for_request(
     lab_no: str,
     items: list[SampleItem],
     by_user: UUID | None,
+    is_stat: bool = False,
 ) -> list[Container]:
     """The request's containers, each with its barcode (e.g. 261202-0001-CP1), its tests
     and a first "created" event in its timeline."""
@@ -110,6 +114,7 @@ async def create_for_request(
             specimen_name=first.specimen_name,
             container=first.container,
             status=SampleStatus.AWAITING_COLLECTION,
+            is_stat=is_stat,
         )
         rows.append(sample)
         rows.extend(
@@ -386,7 +391,9 @@ async def receive(
 
     fingerprint = request_hash(["receive", str(sample_id)])
     async with lab_transaction(claims.lab_id) as session:
-        return await idempotency.run_once(session, claims, key, fingerprint, action)
+        result = await idempotency.run_once(session, claims, key, fingerprint, action)
+    await _announce(claims, result, "sample.received")  # only once it's committed
+    return result
 
 
 async def reject(
@@ -427,7 +434,9 @@ async def reject(
 
     fingerprint = request_hash(["reject", str(sample_id), body.model_dump(mode="json")])
     async with lab_transaction(claims.lab_id) as session:
-        return await idempotency.run_once(session, claims, key, fingerprint, action)
+        result = await idempotency.run_once(session, claims, key, fingerprint, action)
+    await _announce(claims, result, "sample.rejected")
+    return result
 
 
 async def _recollect(session: AsyncSession, claims: AccessClaims, rejected: Sample) -> Sample:
@@ -448,6 +457,7 @@ async def _recollect(session: AsyncSession, claims: AccessClaims, rejected: Samp
         container=rejected.container,
         status=SampleStatus.AWAITING_COLLECTION,
         recollection_of_id=rejected.id,
+        is_stat=rejected.is_stat,
     )
     await repository.add_all(session, [again])
     tests = await repository.tests_of(session, rejected.id)
@@ -466,3 +476,61 @@ async def _recollect(session: AsyncSession, claims: AccessClaims, rejected: Samp
     event.note = f"Recollection of {rejected.barcode}"
     await repository.add_all(session, [event])
     return again
+
+
+async def _announce(claims: AccessClaims, result: SampleOut | dict[str, Any], change: str) -> None:
+    """Tell the section's open worklists (decision 036). Ids only, no patient data."""
+    sample = result if isinstance(result, SampleOut) else SampleOut.model_validate(result)
+    await realtime.publish(
+        claims.lab_id,
+        sample.section.value,
+        {"type": change, "section": sample.section.value, "sample_id": str(sample.id)},
+    )
+
+
+# ── Worklist (PAGES.md 20, FLOWS §4.2, decision 036) ─────────────────────
+async def worklist(claims: AccessClaims, section: Section) -> WorklistOut:
+    """A section's received samples: STAT first, then the earliest due."""
+    if section.value not in claims.sections:
+        raise AppError(
+            403,
+            "not_your_section",
+            f"You work in other sections. Ask a manager to add {SECTION_NAMES[section]}.",
+        )
+    async with lab_transaction(claims.lab_id) as session:
+        rows = await repository.worklist(session, section)
+        requests = await _bench_requests(session, [s.request_id for s in rows])
+        people = await patients.patients_for_bench(
+            session, [r.patient_id for r in requests.values()]
+        )
+        codes = await repository.test_codes(session, [s.id for s in rows])
+    items: list[WorklistItem] = []
+    for s in rows:
+        request = requests[s.request_id]
+        person = people[request.patient_id]
+        items.append(
+            WorklistItem(
+                id=s.id,
+                barcode=s.barcode,
+                status=s.status,
+                is_stat=s.is_stat,
+                specimen_name=s.specimen_name,
+                tests=codes[s.id],
+                received_at=s.received_at,
+                due_at=s.due_at,
+                lab_no=request.lab_no,
+                patient_name=f"{person.surname.upper()}, {person.other_names}",
+                sex=person.sex.value,
+                date_of_birth=person.date_of_birth,
+                dob_estimated=person.dob_estimated,
+            )
+        )
+    return WorklistOut(
+        section=section, items=items, truncated=len(rows) >= repository.WORKLIST_LIMIT
+    )
+
+
+async def _bench_requests(session: AsyncSession, request_ids: list[UUID]) -> Any:
+    from app.modules.requests import service as requests
+
+    return await requests.for_bench_many(session, request_ids)

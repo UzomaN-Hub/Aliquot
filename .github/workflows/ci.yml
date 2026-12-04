@@ -238,6 +238,16 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      # Live updates (decision 036): the worklist test watches a sample appear.
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       # ENVIRONMENT=local: plain http://localhost like a laptop, so cookies work in
       # every engine (WebKit drops Secure cookies on http). Dummy, CI-only values.
@@ -249,6 +259,7 @@ jobs:
       PLATFORM_DATABASE_URL: postgresql+psycopg://aliquot_platform:aliquot_platform_dev@127.0.0.1:5432/aliquot
       MIGRATION_DATABASE_URL: postgresql+psycopg://aliquot:aliquot_dev@127.0.0.1:5432/aliquot
       PUBLIC_WEB_URL: http://localhost:3000
+      REDIS_URL: redis://127.0.0.1:6379/0
       JWT_SECRET: ci-only-secret-that-is-at-least-32-characters
       TOTP_ENCRYPTION_KEY: mb6PcIuROO_Su8c0V4l5kFex_g3-6AhGVXsnVWUOIMM= # CI-only, protects nothing
       API_URL: http://127.0.0.1:8000
