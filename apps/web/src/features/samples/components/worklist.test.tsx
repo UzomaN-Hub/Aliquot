@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionStore } from "@/stores/session";
@@ -114,7 +115,7 @@ describe("Worklist (decision 036)", () => {
     const stream = FakeEventSource.last!;
     expect(stream.url).toContain("/v1/realtime/stream?ticket=abc");
     act(() => stream.emit("ready", { sections: ["chem_path"] }));
-    expect(await screen.findByText(/live: new samples appear/)).toBeInTheDocument();
+    expect(await screen.findByText(/Live: new samples appear/)).toBeInTheDocument();
 
     // Reception receives a STAT sample on another computer.
     items = [item("261204-0002-CP1", "OBI, Musa", { is_stat: true }), ...items];
@@ -149,6 +150,32 @@ describe("Worklist (decision 036)", () => {
     expect(row).toHaveTextContent("Overdue"); // in words, not colour alone
   });
 
+  it("search narrows the rows but the count stays real; clearing brings them back", async () => {
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith("/realtime/ticket")
+        ? json(503, { code: "live_updates_off", message: "off" })
+        : json(200, {
+            section: "chem_path",
+            items: [item("261204-0001-CP1", "EZE, Ada"), item("261204-0002-CP1", "OBI, Musa")],
+            truncated: false,
+          }),
+    );
+    const user = userEvent.setup();
+    setup();
+    expect(await screen.findByRole("heading", { name: "2 waiting" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Search lab no. or patient" }), "obi");
+    expect(screen.getAllByRole("row")).toHaveLength(2); // header + Musa
+    expect(screen.getByRole("row", { name: "Sample 261204-0002-CP1" })).toBeInTheDocument();
+
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "Okafor");
+    expect(screen.getByText("No samples match “Okafor”.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 waiting" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+  });
+
   it("an empty bench says what will appear", async () => {
     fetchMock.mockImplementation(async (input) =>
       String(input).endsWith("/realtime/ticket")
@@ -156,7 +183,7 @@ describe("Worklist (decision 036)", () => {
         : json(200, { section: "chem_path", items: [], truncated: false }),
     );
     setup();
-    expect(await screen.findByText(/Nothing waiting/)).toBeInTheDocument();
+    expect(await screen.findByText(/Worklist clear/)).toBeInTheDocument();
   });
 
   it("someone in two sections can switch, and the URL keeps it", async () => {
@@ -168,7 +195,7 @@ describe("Worklist (decision 036)", () => {
     );
     setup(["chem_path", "haematology"]);
 
-    expect(await screen.findByRole("heading", { name: "Haematology" })).toBeInTheDocument();
+    expect(await screen.findByText("Haematology", { selector: "p" })).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).endsWith("worklist?section=haematology")),
     ).toBe(true);
