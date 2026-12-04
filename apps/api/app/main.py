@@ -8,6 +8,7 @@ from app.modules.health.router import router as health_router
 from app.modules.patients.router import doctors_router
 from app.modules.patients.router import router as patients_router
 from app.modules.platform.router import router as platform_router
+from app.modules.realtime.router import router as realtime_router
 from app.modules.requests.router import router as requests_router
 from app.modules.samples.router import router as samples_router
 from app.modules.staff.router import router as staff_router
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
     app.include_router(doctors_router)
     app.include_router(requests_router)
     app.include_router(samples_router)
+    app.include_router(realtime_router)
     return app
 
 

@@ -370,3 +370,10 @@ async def patient_for_label(session: AsyncSession, patient_id: UUID) -> PatientO
     if found is None:
         raise patient_not_found()
     return _out(found)
+
+
+async def patients_for_bench(
+    session: AsyncSession, patient_ids: list[UUID]
+) -> dict[UUID, PatientOut]:
+    """Several patients at once, inside the caller's transaction (the worklist)."""
+    return {p.id: _out(p) for p in await repository.many(session, list(set(patient_ids)))}

@@ -8,6 +8,22 @@ import { useSessionStore } from "@/stores/session";
 
 import { Reception } from "./reception";
 
+// The camera reader, faked: it "sees" one label as soon as it starts.
+const stop = vi.fn();
+vi.mock("@zxing/browser", () => ({
+  BrowserMultiFormatReader: class {
+    async decodeFromVideoDevice(
+      _device: unknown,
+      _video: unknown,
+      callback: (result: { getText: () => string }, error: unknown, controls: unknown) => void,
+    ) {
+      const controls = { stop };
+      setTimeout(() => callback({ getText: () => "261202-0001-CP1" }, undefined, controls), 0);
+      return controls;
+    }
+  },
+}));
+
 const fetchMock = vi.fn<typeof fetch>();
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -143,6 +159,21 @@ describe("Reception (decision 035)", () => {
       await screen.findByText(/belongs to Chemical Pathology. Pass it to that bench/),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Receive sample" })).toBeNull();
+  });
+
+  it("the camera reads a label and finds the sample, then stops", async () => {
+    fetchMock.mockImplementation(async () => json(200, sample));
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(screen.getByRole("button", { name: "Use camera" }));
+
+    expect(
+      await screen.findByRole("region", { name: "Sample 261202-0001-CP1" }),
+    ).toBeInTheDocument();
+    expect(stop).toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Camera scanner" })).toBeNull();
+    expect(screen.getByLabelText("Barcode")).toHaveValue("261202-0001-CP1");
   });
 
   it("says plainly when a scan isn't a sample barcode, or isn't found", async () => {

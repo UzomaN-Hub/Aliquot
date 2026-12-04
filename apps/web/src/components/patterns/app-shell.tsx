@@ -60,6 +60,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(session.user.roles.some((role) => role === "lab_scientist" || role === "chief_scientist")
       ? [
           {
+            href: `${base}/worklist`,
+            label: "Worklist",
+            description: "Your section's samples, live",
+          },
+          {
             href: `${base}/reception`,
             label: "Reception",
             description: "Scan, receive or reject samples",

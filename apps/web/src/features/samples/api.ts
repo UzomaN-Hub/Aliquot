@@ -1,7 +1,7 @@
 import { withLabToken } from "@/features/auth/api";
 import { apiRequest } from "@/lib/api/client";
 
-import { sampleSchema, type RejectionReason } from "./schemas";
+import { sampleSchema, worklistSchema, type RejectionReason, type Section } from "./schemas";
 
 const keyHeader = (key: string) => ({ "Idempotency-Key": key });
 
@@ -45,4 +45,9 @@ export const rejectSample = (
       headers: keyHeader(key),
       body,
     }),
+  );
+
+export const getWorklist = (lab: string, section: Section) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/samples/worklist?section=${section}`, worklistSchema, { accessToken: token }),
   );

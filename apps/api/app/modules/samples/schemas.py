@@ -53,3 +53,27 @@ class SampleOut(BaseModel):
     recollection: str | None = Field(description="Barcode of the sample that replaces this one.")
     request: BenchRequest
     patient: BenchPatient
+
+
+class WorklistItem(BaseModel):
+    id: UUID
+    barcode: str
+    status: SampleStatus
+    is_stat: bool
+    specimen_name: str
+    tests: list[str]
+    received_at: datetime | None
+    due_at: datetime | None
+    lab_no: str
+    patient_name: str
+    sex: str
+    date_of_birth: date
+    dob_estimated: bool
+
+
+class WorklistOut(BaseModel):
+    """A section's bench. Patient details only in this body."""
+
+    section: Section
+    items: list[WorklistItem]
+    truncated: bool = Field(description="More are waiting than this list shows.")

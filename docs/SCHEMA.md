@@ -61,7 +61,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **lab_no_counters** — lab_id, day, last *(one row per lab per day, bumped atomically)*
 - **request_items** — lab_id, request_id, test_id, section, price_kobo, test_code, test_name *(all copied when requested)*
 - **sample_tests** — lab_id, sample_id, test_id, test_code *(which tests are in which container; decision 033)*
-- **samples** — id, lab_id, request_id, barcode (unique per lab, `<lab no.>-<CP|HM|MB><n>`), specimen_type_id, specimen_name, container *(copied)*, section, status (`awaiting_collection`/`collected`/`received`/`rejected`/`in_progress`/`resulted`/`released`), collected_at/by, received_at/by, rejected_at/by, rejection_reason, due_at, recollection_of_id *(decision 035: CHECKs keep who + when together; a rejected sample has who, when and a reason from: haemolysed, clotted, insufficient, wrong_container, unlabelled, other)*
+- **samples** — id, lab_id, request_id, barcode (unique per lab, `<lab no.>-<CP|HM|MB><n>`), specimen_type_id, specimen_name, container *(copied)*, section, status (`awaiting_collection`/`collected`/`received`/`rejected`/`in_progress`/`resulted`/`released`), collected_at/by, received_at/by, rejected_at/by, rejection_reason, due_at, recollection_of_id, is_stat *(copied from the request; decision 036, partial index `samples_worklist_idx` in worklist order)* *(decision 035: CHECKs keep who + when together; a rejected sample has who, when and a reason from: haemolysed, clotted, insufficient, wrong_container, unlabelled, other)*
 - **sample_events** — lab_id, sample_id, from_status, to_status, at, by, note *(status history; powers the timeline and TAT)*
 
 ## 6. Results (chemical pathology & haematology)
