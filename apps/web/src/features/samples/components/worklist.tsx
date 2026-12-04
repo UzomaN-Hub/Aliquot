@@ -2,18 +2,17 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/choice";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
-import { formatDateTime } from "@/lib/format/dates";
+import { formatBenchTime } from "@/lib/format/dates";
 import { sectionLabels } from "@/lib/format/labels";
-import { formatAge, labToday } from "@/lib/format/patients";
-import { useLiveUpdates } from "@/lib/realtime/use-live-updates";
+import { useLiveUpdates, type LiveStatus } from "@/lib/realtime/use-live-updates";
 import { useSessionStore } from "@/stores/session";
 
 import { sampleKeys, useWorklist } from "../queries";
@@ -49,19 +48,13 @@ export function WorklistPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-display font-medium">{sectionLabels[section]}</h1>
-          <p className="text-body text-ink-secondary" aria-live="polite">
-            {live === "live"
-              ? "Worklist, live: new samples appear as they're received."
-              : live === "connecting"
-                ? "Worklist."
-                : "Worklist. Live updates are paused; this list refreshes every 30 seconds."}
-          </p>
-        </div>
-        {mine.length > 1 && (
+    <SectionList
+      lab={lab}
+      section={section}
+      timezone={timezone}
+      live={live}
+      switcher={
+        mine.length > 1 && (
           <Field label="Section" className="w-64">
             <Select
               value={section}
@@ -76,11 +69,17 @@ export function WorklistPage() {
               ))}
             </Select>
           </Field>
-        )}
-      </div>
-      <SectionList lab={lab} section={section} timezone={timezone} live={live === "live"} />
-    </div>
+        )
+      }
+    />
   );
+}
+
+/** The design's one-line note under the count: live, or refreshing on a timer. */
+function liveNote(live: LiveStatus): string {
+  if (live === "live") return "Live: new samples appear as they're received.";
+  if (live === "polling") return "Live updates are paused. This list refreshes every 30 seconds.";
+  return "";
 }
 
 function SectionList({
@@ -88,83 +87,133 @@ function SectionList({
   section,
   timezone,
   live,
+  switcher,
 }: {
   lab: string;
   section: Section;
   timezone: string;
-  live: boolean;
+  live: LiveStatus;
+  switcher: ReactNode;
 }) {
-  const worklist = useWorklist(lab, section, live);
+  const worklist = useWorklist(lab, section, live === "live");
   const now = useNow();
+  const [search, setSearch] = useState("");
+  const items = worklist.data?.items ?? [];
+  const query = search.trim().toLowerCase();
+  const shown = query
+    ? items.filter(
+        (item) =>
+          item.barcode.toLowerCase().includes(query) ||
+          item.patient_name.toLowerCase().includes(query),
+      )
+    : items;
 
-  if (worklist.isPending) {
-    return (
-      <SkeletonGroup label="Loading the worklist">
-        <div className="flex flex-col">
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="flex h-12 items-center gap-6 border-b border-hairline">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-4 w-48" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          ))}
-        </div>
-      </SkeletonGroup>
-    );
-  }
-  if (worklist.isError) {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <FormError message={worklist.error.message} />
-        <Button variant="link" onClick={() => void worklist.refetch()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-  const items = worklist.data.items;
-  if (items.length === 0) {
-    return (
-      <EmptyState message="Nothing waiting. Samples appear here the moment reception receives them." />
-    );
-  }
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-body text-ink-secondary">
-        <span className="font-mono text-figure text-ink">{items.length}</span>{" "}
-        {items.length === 1 ? "sample" : "samples"} on the bench
-        {worklist.data.truncated && ", showing the most urgent first"}
-      </p>
-      <table className="w-full border-collapse text-left text-body">
-        <thead>
-          <tr className="border-b border-hairline text-caption text-ink-muted">
-            <th scope="col" className="py-3 pr-6 font-normal">
-              Barcode
-            </th>
-            <th scope="col" className="py-3 pr-6 font-normal">
-              Patient
-            </th>
-            <th scope="col" className="py-3 pr-6 font-normal">
-              Tests
-            </th>
-            <th scope="col" className="py-3 pr-6 font-normal">
-              Received
-            </th>
-            <th scope="col" className="py-3 font-normal">
-              Due
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <Row key={item.id} item={item} timezone={timezone} now={now} />
-          ))}
-        </tbody>
-      </table>
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="flex flex-col gap-1">
+          <p className="text-body text-ink-secondary">{sectionLabels[section]}</p>
+          <h1 className="text-display font-medium">
+            {worklist.isSuccess ? `${items.length} waiting` : "Worklist"}
+          </h1>
+          <p className="min-h-5 text-caption text-ink-muted" aria-live="polite">
+            {liveNote(live)}
+            {worklist.data?.truncated && " Showing the most urgent first."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-6">
+          {switcher}
+          <form role="search" onSubmit={(event) => event.preventDefault()} className="w-72">
+            <Field label="Search lab no. or patient" hideLabel>
+              <Input
+                type="search"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Search lab no. or patient"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </Field>
+          </form>
+        </div>
+      </div>
+
+      {worklist.isPending && (
+        <SkeletonGroup label="Loading the worklist">
+          <div className="flex flex-col">
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="flex h-10 items-center gap-6 border-b border-hairline">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-4 w-48" />
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-14" />
+              </div>
+            ))}
+          </div>
+        </SkeletonGroup>
+      )}
+      {worklist.isError && (
+        <div className="flex flex-col items-start gap-3">
+          <FormError message={worklist.error.message} />
+          <Button variant="link" onClick={() => void worklist.refetch()}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {worklist.isSuccess && items.length === 0 && (
+        <EmptyState message="Worklist clear. New samples appear here when they're received." />
+      )}
+      {worklist.isSuccess && items.length > 0 && shown.length === 0 && (
+        <EmptyState
+          message={`No samples match “${search.trim()}”.`}
+          action={
+            <Button variant="link" onClick={() => setSearch("")}>
+              Clear search
+            </Button>
+          }
+        />
+      )}
+      {shown.length > 0 && (
+        <table className="w-full table-fixed border-collapse text-left text-body">
+          <colgroup>
+            {/* Due is the widest when it must say STAT, a date and Overdue on one line. */}
+            <col className="w-[19%]" />
+            <col className="w-[24%]" />
+            <col className="w-[19%]" />
+            <col className="w-[13%]" />
+            <col className="w-[25%]" />
+          </colgroup>
+          <thead>
+            <tr className="border-b border-hairline text-caption text-ink-muted">
+              <th scope="col" className="py-3 pr-6 font-normal">
+                Lab no.
+              </th>
+              <th scope="col" className="py-3 pr-6 font-normal">
+                Patient
+              </th>
+              <th scope="col" className="py-3 pr-6 font-normal">
+                Tests
+              </th>
+              <th scope="col" className="py-3 pr-6 font-normal">
+                Received
+              </th>
+              <th scope="col" className="py-3 text-right font-normal">
+                Due
+              </th>
+            </tr>
+          </thead>
+          <tbody className="stagger">
+            {shown.map((item) => (
+              <Row key={item.id} item={item} timezone={timezone} now={now} />
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
 
+/** One sample, one 40px line (design 02). Mono only for the lab number and times. */
 function Row({
   item,
   timezone,
@@ -178,31 +227,24 @@ function Row({
   return (
     <tr
       aria-label={`Sample ${item.barcode}`}
-      className="h-14 animate-rise border-b border-hairline align-middle"
+      className="h-10 border-b border-hairline transition-colors hover:bg-hover"
     >
-      <td className="pr-6">
-        <span className="font-mono">{item.barcode}</span>
-        {item.is_stat && (
-          <span className="ml-3 text-caption font-semibold text-eosin-text">STAT</span>
-        )}
+      <td className="truncate pr-6 font-mono">{item.barcode}</td>
+      <td className="truncate pr-6" title={item.patient_name}>
+        {item.patient_name}
       </td>
-      <td className="pr-6">
-        <span className="font-medium">{item.patient_name}</span>
-        <span className="block text-caption text-ink-secondary">
-          {item.sex === "F" ? "F" : "M"}, {formatAge(item.date_of_birth, labToday(timezone))}
-          {item.dob_estimated && " (est.)"} · {item.lab_no}
-        </span>
-      </td>
-      <td className="pr-6">
+      <td className="truncate pr-6" title={item.tests.join(", ")}>
         {item.tests.join(", ")}
-        <span className="block text-caption text-ink-secondary">{item.specimen_name}</span>
       </td>
-      <td className="pr-6 text-ink-secondary">
-        {item.received_at ? formatDateTime(item.received_at, timezone) : ""}
+      <td className="truncate pr-6 font-mono text-ink-secondary">
+        {item.received_at ? formatBenchTime(item.received_at, timezone, new Date(now)) : ""}
       </td>
-      <td className={overdue ? "font-semibold text-eosin-text" : undefined}>
-        {item.due_at ? formatDateTime(item.due_at, timezone) : ""}
-        {overdue && <span className="block text-caption">Overdue</span>}
+      <td className="truncate text-right">
+        {item.is_stat && <span className="mr-2 font-semibold text-eosin-text">STAT</span>}
+        <span className={overdue ? "font-mono font-semibold text-eosin-text" : "font-mono"}>
+          {item.due_at ? formatBenchTime(item.due_at, timezone, new Date(now)) : ""}
+        </span>
+        {overdue && <span className="ml-2 font-semibold text-eosin-text">Overdue</span>}
       </td>
     </tr>
   );

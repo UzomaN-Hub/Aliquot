@@ -113,7 +113,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await watcher.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await watcher.getByRole("button", { name: "Sign in" }).click();
   await watcher.getByRole("link", { name: "Worklist", exact: true }).click();
-  await expect(watcher.getByText(/live: new samples appear/)).toBeVisible();
+  await expect(watcher.getByText(/Live: new samples appear/)).toBeVisible();
   await expect(watcher.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
 
   const bench = await browser.newContext();
