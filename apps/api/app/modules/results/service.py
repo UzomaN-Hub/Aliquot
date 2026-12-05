@@ -29,6 +29,7 @@ from app.modules.requests import service as requests
 from app.modules.results import clinical, repository
 from app.modules.results.models import Result, ResultFlag, TestRun, TestRunStatus
 from app.modules.results.schemas import (
+    AmendRequest,
     CurrentValue,
     EntrySheet,
     PreviousValue,
@@ -110,7 +111,7 @@ def _shown(value: Decimal | None, decimals: int) -> str:
     return "" if value is None else str(clinical.rounded(value, decimals))
 
 
-def _value_out(row: Result, param: EntryParameter) -> CurrentValue:
+def _value_out(row: Result, param: EntryParameter, replaced: Result | None = None) -> CurrentValue:
     text = (
         _shown(row.value_numeric, param.decimals)
         if row.value_numeric is not None
@@ -121,6 +122,8 @@ def _value_out(row: Result, param: EntryParameter) -> CurrentValue:
         flag=row.flag.value if row.flag else None,
         version=row.version,
         entered_at=row.entered_at,
+        amend_reason=row.amend_reason,
+        was=_value_out(replaced, param).value if replaced is not None else None,
     )
 
 
@@ -152,6 +155,7 @@ class _Extras:
     previous: dict[UUID, tuple[Result, TestRun]]
     names: dict[UUID, str]
     sent_back: str | None
+    replaced: dict[UUID, Result]
 
 
 async def _extras(
@@ -160,6 +164,7 @@ async def _extras(
     request: Any,
     tests: list[EntryTest],
     runs: dict[UUID, TestRun],
+    current: dict[UUID, Result],
 ) -> _Extras:
     """What the review adds: earlier released values, and who did what."""
     request_ids = await requests.request_ids_for_patient(session, request.patient_id)
@@ -176,6 +181,7 @@ async def _extras(
         previous=await repository.previous(session, earlier, parameter_ids),
         names=await staff.names(session, people),
         sent_back=await samples.return_note(session, sample.id),
+        replaced=await repository.replaced_values(session, list(current.values())),
     )
 
 
@@ -188,7 +194,7 @@ async def _full_sheet(session: AsyncSession, claims: AccessClaims, sample_id: UU
     sample, request, patient, tests, runs, current = await _load(
         session, claims, sample_id, lock=False
     )
-    extras = await _extras(session, sample, request, tests, runs)
+    extras = await _extras(session, sample, request, tests, runs, current)
     return _sheet(claims, sample, request, patient, tests, runs, current, extras)
 
 
@@ -236,7 +242,11 @@ def _sheet(
                         if applies is None and p.value_type == "numeric"
                         else None
                     ),
-                    current=_value_out(current[p.id], p) if p.id in current else None,
+                    current=(
+                        _value_out(current[p.id], p, extras.replaced.get(p.id))
+                        if p.id in current
+                        else None
+                    ),
                     calc_note=calc_note,
                     previous=_previous(extras.previous.get(p.id), p),
                 )
@@ -272,6 +282,8 @@ def _sheet(
         tests=out,
         can_edit=sample.status in ENTRY_STATUSES,
         can_verify=(sample.status is SampleStatus.RESULTED and "chief_scientist" in claims.roles),
+        can_amend=(sample.status is SampleStatus.RELEASED and "chief_scientist" in claims.roles),
+        amended=any(r.status is TestRunStatus.AMENDED for r in runs.values()),
         entered_by=sorted(
             {extras.names.get(r.entered_by, "") for r in runs.values() if r.entered_by} - {""}
         ),
@@ -364,6 +376,120 @@ def _row(
     )
 
 
+async def _apply(
+    session: AsyncSession,
+    claims: AccessClaims,
+    sample_id: UUID,
+    patient: _Patient,
+    tests: list[EntryTest],
+    runs: dict[UUID, TestRun],
+    current: dict[UUID, Result],
+    body: SaveResultsRequest,
+    amend_reason: str | None = None,
+) -> tuple[list[dict[str, Any]], dict[UUID, Result]]:
+    """Typed values in, new versions out: rounded, flagged and calculated. Shared by entry
+    and amendment (decision 039): an amendment's rows carry its reason, the test is
+    marked amended, and what each value replaced is kept for the audit log."""
+    by_id = {t.id: t for t in tests}
+    changed: list[dict[str, Any]] = []
+    for entry in body.tests:
+        test = by_id.get(entry.test_id)
+        if test is None:
+            raise AppError(422, "not_on_sample", "That test isn't on this sample.")
+        params = {p.id: p for p in test.parameters}
+        typed: dict[UUID, tuple[Decimal | None, str | None]] = {}
+        for value in entry.values:
+            param = params.get(value.parameter_id)
+            if param is None or param.formula:
+                continue  # unknown or calculated: never typed in
+            typed[param.id] = _parse(param, value.value)
+
+        run = runs.get(test.id)
+        if run is None:
+            run = TestRun(id=uuid7(), lab_id=claims.lab_id, sample_id=sample_id, test_id=test.id)
+            run.current_version = 0
+            run.status = TestRunStatus.PENDING
+            await repository.add(session, [run])
+            runs[test.id] = run
+
+        # What changes: typed values that differ from the current ones.
+        new_rows: list[Result] = []
+        retired: list[UUID] = []
+        replaced: dict[str, str | None] = {}  # code → the value it replaces
+        next_version = run.current_version + 1
+        run.current_version = next_version
+        for param_id, (number, text) in typed.items():
+            old = current.get(param_id)
+            if old is not None and old.value_numeric == number and old.value_text == text:
+                continue
+            row = _row(claims, run, params[param_id], patient, number, text, calculated=False)
+            row.amend_reason = amend_reason
+            new_rows.append(row)
+            if old is not None:
+                retired.append(old.id)
+                replaced[row.parameter_code] = _stored(old)
+
+        # Calculated values from the values as they now stand.
+        standing = {**current, **{r.parameter_id: r for r in new_rows}}
+        inputs = _numeric_inputs(standing, test)
+        for param in test.parameters:
+            if not param.formula:
+                continue
+            worked = clinical.calculate(param.formula, inputs, patient.sex, patient.age_years)
+            old = current.get(param.id)
+            number = clinical.rounded(worked.value, param.decimals) if worked.value else None
+            if number is None:
+                if old is not None:
+                    retired.append(old.id)  # its inputs changed: no stale value stays
+                    replaced[param.code] = _stored(old)
+                continue
+            if old is not None and old.value_numeric == number:
+                continue
+            calc = _row(claims, run, param, patient, number, None, calculated=True)
+            calc.amend_reason = amend_reason
+            new_rows.append(calc)
+            if old is not None:
+                retired.append(old.id)
+                replaced[param.code] = _stored(old)
+
+        if not new_rows and not retired:
+            run.current_version = next_version - 1  # nothing new: no empty version
+            continue
+        await repository.retire(session, retired)
+        await repository.add(session, list(new_rows))
+        for r in new_rows:
+            current[r.parameter_id] = r
+        # A calculated value retired without a successor is simply gone from "current".
+        current = {k: v for k, v in current.items() if v.id not in retired}
+
+        if amend_reason is not None:
+            run.status = TestRunStatus.AMENDED  # the report says "Amended" (decision 039)
+        elif all(p.id in current for p in test.parameters if not p.formula):
+            run.status = TestRunStatus.ENTERED
+            run.entered_at = datetime.now(UTC)
+            run.entered_by = claims.user_id
+        await session.flush()
+        record: dict[str, Any] = {
+            "test": test.code,
+            "version": run.current_version,
+            "values": {
+                r.parameter_code: {
+                    "value": _stored(r),
+                    "flag": r.flag.value if r.flag else None,
+                }
+                for r in new_rows
+            },
+        }
+        if amend_reason is not None:
+            record["replaced"] = replaced
+        changed.append(record)
+    return changed, current
+
+
+def _stored(row: Result) -> str | None:
+    return str(row.value_numeric) if row.value_numeric is not None else row.value_text
+
+
 async def save(
     claims: AccessClaims,
     sample_id: UUID,
@@ -377,94 +503,9 @@ async def save(
         )
         if sample.status not in ENTRY_STATUSES:
             raise AppError(409, "wrong_step", _why_closed(sample.status))
-        by_id = {t.id: t for t in tests}
-        changed: list[dict[str, Any]] = []
-        for entry in body.tests:
-            test = by_id.get(entry.test_id)
-            if test is None:
-                raise AppError(422, "not_on_sample", "That test isn't on this sample.")
-            params = {p.id: p for p in test.parameters}
-            typed: dict[UUID, tuple[Decimal | None, str | None]] = {}
-            for value in entry.values:
-                param = params.get(value.parameter_id)
-                if param is None or param.formula:
-                    continue  # unknown or calculated: never typed in
-                typed[param.id] = _parse(param, value.value)
-
-            run = runs.get(test.id)
-            if run is None:
-                run = TestRun(
-                    id=uuid7(), lab_id=claims.lab_id, sample_id=sample.id, test_id=test.id
-                )
-                run.current_version = 0
-                run.status = TestRunStatus.PENDING
-                await repository.add(session, [run])
-                runs[test.id] = run
-
-            # What changes in this save: typed values that differ from the current ones.
-            new_rows: list[Result] = []
-            retired: list[UUID] = []
-            next_version = run.current_version + 1
-            run.current_version = next_version
-            for param_id, (number, text) in typed.items():
-                old = current.get(param_id)
-                if old is not None and old.value_numeric == number and old.value_text == text:
-                    continue
-                row = _row(claims, run, params[param_id], patient, number, text, calculated=False)
-                new_rows.append(row)
-                if old is not None:
-                    retired.append(old.id)
-
-            # Calculated values from the values as they now stand.
-            standing = {**current, **{r.parameter_id: r for r in new_rows}}
-            inputs = _numeric_inputs(standing, test)
-            for param in test.parameters:
-                if not param.formula:
-                    continue
-                worked = clinical.calculate(param.formula, inputs, patient.sex, patient.age_years)
-                old = current.get(param.id)
-                number = clinical.rounded(worked.value, param.decimals) if worked.value else None
-                if number is None:
-                    if old is not None:
-                        retired.append(old.id)  # its inputs changed: no stale value stays
-                    continue
-                if old is not None and old.value_numeric == number:
-                    continue
-                new_rows.append(_row(claims, run, param, patient, number, None, calculated=True))
-                if old is not None:
-                    retired.append(old.id)
-
-            if not new_rows and not retired:
-                run.current_version = next_version - 1  # nothing new: no empty version
-                continue
-            await repository.retire(session, retired)
-            await repository.add(session, list(new_rows))
-            for r in new_rows:
-                current[r.parameter_id] = r
-            # A calculated value retired without a successor is simply gone from "current".
-            current = {k: v for k, v in current.items() if v.id not in retired}
-
-            typed_params = [p for p in test.parameters if not p.formula]
-            if all(p.id in current for p in typed_params):
-                run.status = TestRunStatus.ENTERED
-                run.entered_at = datetime.now(UTC)
-                run.entered_by = claims.user_id
-            await session.flush()
-            changed.append(
-                {
-                    "test": test.code,
-                    "version": run.current_version,
-                    "values": {
-                        r.parameter_code: {
-                            "value": str(r.value_numeric)
-                            if r.value_numeric is not None
-                            else r.value_text,
-                            "flag": r.flag.value if r.flag else None,
-                        }
-                        for r in new_rows
-                    },
-                }
-            )
+        changed, current = await _apply(
+            session, claims, sample.id, patient, tests, runs, current, body
+        )
 
         complete = all(
             runs.get(t.id) is not None and runs[t.id].status is TestRunStatus.ENTERED for t in tests
@@ -589,4 +630,51 @@ async def send_back(
         result = await idempotency.run_once(session, claims, key, fingerprint, action)
     out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
     await samples.announce(claims, out.section, out.sample_id, "sample.sent_back")
+    return result
+
+
+# ── Amend after release (FLOWS §5.5, decision 039) ───────────────────────
+async def amend(
+    claims: AccessClaims,
+    sample_id: UUID,
+    body: AmendRequest,
+    key: str | None,
+    client: "ClientInfo",
+) -> EntrySheet | dict[str, Any]:
+    """A Chief Scientist of the section corrects a released result, with a reason. Each
+    changed value is a new version carrying the reason; nothing released is overwritten.
+    The patient and doctor are told "Amended result" once messaging exists (Stage 9-10)."""
+    reason = body.reason.strip()
+
+    async def action() -> EntrySheet:
+        sample, _, patient, tests, runs, current = await _load(
+            session, claims, sample_id, lock=True
+        )
+        if sample.status is not SampleStatus.RELEASED:
+            raise AppError(
+                409, "not_released", "Only released results are amended. Edit these at the bench."
+            )
+        changed, _ = await _apply(
+            session, claims, sample.id, patient, tests, runs, current, body, amend_reason=reason
+        )
+        if not changed:
+            raise AppError(422, "no_change", "Nothing changed. Change a value to amend it.")
+        await audit.record(
+            session,
+            lab_id=claims.lab_id,
+            actor_type=ActorType.USER,
+            actor_id=claims.user_id,
+            action="result.amended",
+            entity="sample",
+            entity_id=sample.id,
+            after={"barcode": sample.barcode, "reason": reason, "tests": changed},
+            ip=client.ip,
+        )
+        return await _full_sheet(session, claims, sample_id)
+
+    fingerprint = request_hash(["amend", str(sample_id), body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        result = await idempotency.run_once(session, claims, key, fingerprint, action)
+    out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
+    await samples.announce(claims, out.section, out.sample_id, "sample.amended")
     return result

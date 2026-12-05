@@ -51,6 +51,8 @@ export const sheetSchema = z.object({
               flag: flag.nullable(),
               version: z.number().int(),
               entered_at: z.string(),
+              amend_reason: z.string().nullable().optional().default(null),
+              was: z.string().nullable().optional().default(null),
             })
             .nullable(),
           calc_note: z.string().nullable(),
@@ -69,6 +71,8 @@ export const sheetSchema = z.object({
   ),
   can_edit: z.boolean(),
   can_verify: z.boolean().optional().default(false),
+  can_amend: z.boolean().optional().default(false),
+  amended: z.boolean().optional().default(false),
   entered_by: z.array(z.string()).optional().default([]),
   entered_at: z.string().nullable().optional().default(null),
   verified_by: z.string().nullable().optional().default(null),
@@ -81,3 +85,5 @@ export type SheetParameter = Sheet["tests"][number]["parameters"][number];
 export type SaveBody = {
   tests: { test_id: string; values: { parameter_id: string; value: string }[] }[];
 };
+
+export type AmendBody = SaveBody & { reason: string };

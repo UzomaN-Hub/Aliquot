@@ -20,6 +20,8 @@ class CurrentValue(BaseModel):
     flag: str | None
     version: int
     entered_at: datetime
+    amend_reason: str | None = Field(default=None, description="Set when this is an amendment.")
+    was: str | None = Field(default=None, description="The value this version replaced.")
 
 
 class PreviousValue(BaseModel):
@@ -80,6 +82,8 @@ class EntrySheet(BaseModel):
     tests: list[SheetTest]
     can_edit: bool
     can_verify: bool = Field(description="Resulted, and you're a Chief Scientist here.")
+    can_amend: bool = Field(description="Released, and you're a Chief Scientist here.")
+    amended: bool = Field(description="At least one test was amended after release.")
     entered_by: list[str] = Field(description="Who entered the current values.")
     entered_at: datetime | None
     verified_by: str | None
@@ -103,3 +107,9 @@ class TestValuesIn(BaseModel):
 
 class SaveResultsRequest(BaseModel):
     tests: list[TestValuesIn] = Field(min_length=1, max_length=50)
+
+
+class AmendRequest(SaveResultsRequest):
+    """Corrected values after release, with the reason (FLOWS §5.5, decision 039)."""
+
+    reason: str = Field(min_length=3, max_length=500, description="Why: kept with each value.")

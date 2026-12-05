@@ -1,7 +1,7 @@
 import { withLabToken } from "@/features/auth/api";
 import { apiRequest } from "@/lib/api/client";
 
-import { sheetSchema, type SaveBody } from "./schemas";
+import { sheetSchema, type AmendBody, type SaveBody } from "./schemas";
 
 export const getSheet = (lab: string, sampleId: string) =>
   withLabToken(lab, (token) =>
@@ -34,5 +34,15 @@ export const sendBack = (lab: string, sampleId: string, comment: string, key: st
       accessToken: token,
       headers: { "Idempotency-Key": key },
       body: { comment },
+    }),
+  );
+
+export const amendResults = (lab: string, sampleId: string, body: AmendBody, key: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/results/sample/${sampleId}/amend`, sheetSchema, {
+      method: "POST",
+      accessToken: token,
+      headers: { "Idempotency-Key": key },
+      body,
     }),
   );

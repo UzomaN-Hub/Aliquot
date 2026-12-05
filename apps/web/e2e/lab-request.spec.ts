@@ -170,6 +170,19 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(chief.getByText(/Entered by /)).toBeVisible();
   await chief.getByRole("button", { name: "Verify and release" }).click();
   await expect(chief.getByText(/Verified and released\. Verified by E2E Chief/)).toBeVisible();
+
+  // ── Amend after release (decision 039): a reason, and the old value kept ─
+  await chief.getByRole("link", { name: "Amend results" }).click();
+  await chief.getByLabel("Glucose (fasting) result").fill("2.1");
+  await chief.getByLabel("Reason for the amendment").fill("Re-run on a fresh aliquot.");
+  await chief.getByRole("button", { name: "Save amendment" }).click();
+  await expect(chief.getByText(/^Amended\. The old values are kept/)).toBeVisible();
+  await chief.getByRole("link", { name: "← Review" }).click();
+  const amendedRow = chief.getByRole("row").filter({ hasText: "Glucose (fasting)" });
+  await expect(amendedRow).toContainText("2.1");
+  await expect(amendedRow).toContainText("was 1.9");
+  await expect(chief.getByText("Reason for amendment: Re-run on a fresh aliquot.")).toBeVisible();
+
   await chief.getByRole("link", { name: "← Verification" }).click();
   await expect(chief.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
   await office.close();

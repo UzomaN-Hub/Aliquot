@@ -239,3 +239,103 @@ def test_the_review_shows_the_patients_previous_released_value(
     assert k["previous"]["value"] == "3.9"
     assert k["previous"]["flag"] == "N"
     assert k["previous"]["released_at"] is not None
+
+
+# ── Amend after release (FLOWS §5.5, decision 039) ───────────────────────
+def _amend(
+    client: TestClient,
+    headers: dict[str, str],
+    sample_id: str,
+    values: dict[str, str],
+    reason: str = "Wrong tube entered: corrected from the analyser printout.",
+    *,
+    sheet_headers: dict[str, str] | None = None,
+) -> Any:
+    sheet = client.get(f"/v1/results/sample/{sample_id}", headers=sheet_headers or headers).json()
+    test = sheet["tests"][0]
+    ids = {p["code"]: p["id"] for p in test["parameters"]}
+    return client.post(
+        f"/v1/results/sample/{sample_id}/amend",
+        json={
+            "reason": reason,
+            "tests": [
+                {
+                    "test_id": test["id"],
+                    "values": [{"parameter_id": ids[c], "value": v} for c, v in values.items()],
+                }
+            ],
+        },
+        headers=headers,
+    )
+
+
+def _released(
+    client: TestClient, people: dict[str, dict[str, str]], eucr: str, patient: str
+) -> str:
+    sample_id = _resulted(client, people, eucr, patient, potassium="6.5")
+    client.post(f"/v1/results/sample/{sample_id}/verify", headers=people["chief"])
+    return sample_id
+
+
+def test_an_amendment_is_a_new_version_with_its_reason_and_what_it_replaced(
+    client: TestClient,
+    db: Connection,
+    people: dict[str, dict[str, str]],
+    eucr: str,
+    patient: str,
+) -> None:
+    sample_id = _released(client, people, eucr, patient)
+    chief = people["chief"]
+    assert client.get(f"/v1/results/sample/{sample_id}", headers=chief).json()["can_amend"]
+
+    amended = _amend(client, chief, sample_id, {"K": "4.3", "CREA": "120"})
+
+    assert amended.status_code == 200, amended.text
+    body = amended.json()
+    assert (body["status"], body["amended"]) == ("released", True)
+    params = {p["code"]: p for p in body["tests"][0]["parameters"]}
+    assert params["K"]["current"]["value"] == "4.3"
+    assert params["K"]["current"]["was"] == "6.5"
+    assert params["K"]["current"]["amend_reason"].startswith("Wrong tube")
+    assert params["EGFR"]["current"]["was"] == "87"  # recalculated from the new creatinine
+    assert params["EGFR"]["current"]["value"] != "87"
+    assert params["NA"]["current"]["was"] is None  # untouched values keep their version
+    run = db.execute(text("SELECT status FROM test_runs")).scalar()
+    assert run == "amended"
+    k_rows = db.execute(text("SELECT count(*) FROM results WHERE parameter_code = 'K'")).scalar()
+    assert k_rows == 2  # the released 6.5 is still there
+    audit = db.execute(text("SELECT after FROM audit_log WHERE action = 'result.amended'")).one()
+    assert audit.after["reason"].startswith("Wrong tube")
+    assert audit.after["tests"][0]["replaced"]["K"] == "6.5000"
+
+
+def test_amending_needs_a_reason_a_change_and_a_chief(
+    client: TestClient, people: dict[str, dict[str, str]], eucr: str, patient: str
+) -> None:
+    sample_id = _released(client, people, eucr, patient)
+    chief = people["chief"]
+    assert _amend(client, chief, sample_id, {"K": "4.3"}, reason="no").status_code == 422
+    unchanged = _amend(client, chief, sample_id, {"K": "6.5"})
+    assert unchanged.json()["code"] == "no_change"
+    assert _amend(client, people["chem"], sample_id, {"K": "4.3"}).status_code == 403
+    outsider = _amend(client, people["haem_chief"], sample_id, {"K": "4.3"}, sheet_headers=chief)
+    assert outsider.json()["code"] == "not_your_section"
+
+
+def test_only_released_results_are_amended(
+    client: TestClient, people: dict[str, dict[str, str]], eucr: str, patient: str
+) -> None:
+    sample_id = _resulted(client, people, eucr, patient)
+    refused = _amend(client, people["chief"], sample_id, {"K": "4.3"})
+    assert refused.json()["code"] == "not_released"
+
+
+def test_the_amended_value_is_what_later_samples_compare_against(
+    client: TestClient, people: dict[str, dict[str, str]], eucr: str, patient: str
+) -> None:
+    first = _released(client, people, eucr, patient)
+    _amend(client, people["chief"], first, {"K": "4.3"})
+    second = _resulted(client, people, eucr, patient, potassium="5.0")
+    review = client.get(f"/v1/results/sample/{second}", headers=people["chief"]).json()
+    k = next(p for p in review["tests"][0]["parameters"] if p["code"] == "K")
+    assert k["previous"]["value"] == "4.3"

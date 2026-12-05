@@ -2,8 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getSheet, saveResults, sendBack, verifyResults } from "./api";
-import type { SaveBody, Sheet } from "./schemas";
+import { amendResults, getSheet, saveResults, sendBack, verifyResults } from "./api";
+import type { AmendBody, SaveBody, Sheet } from "./schemas";
 
 export const resultKeys = {
   sheet: (lab: string, sampleId: string) => ["lab", lab, "results", sampleId] as const,
@@ -47,4 +47,10 @@ export const useVerify = (lab: string, sampleId: string) =>
 export const useSendBack = (lab: string, sampleId: string) =>
   useSheetAction<string>(lab, sampleId, (comment) =>
     sendBack(lab, sampleId, comment, crypto.randomUUID()),
+  );
+
+/** Decision 039: corrected values after release, with the reason. */
+export const useAmend = (lab: string, sampleId: string) =>
+  useSheetAction<AmendBody>(lab, sampleId, (body) =>
+    amendResults(lab, sampleId, body, crypto.randomUUID()),
   );

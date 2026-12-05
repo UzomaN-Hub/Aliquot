@@ -52,7 +52,7 @@ async def previous(
         .join(TestRun, TestRun.id == Result.test_run_id)
         .where(
             TestRun.sample_id.in_(sample_ids),
-            TestRun.status == TestRunStatus.RELEASED,
+            TestRun.status.in_([TestRunStatus.RELEASED, TestRunStatus.AMENDED]),
             Result.parameter_id.in_(parameter_ids),
             Result.is_current.is_(True),
         )
@@ -60,3 +60,21 @@ async def previous(
         .ext(distinct_on(Result.parameter_id))  # the latest one per parameter
     )
     return {result.parameter_id: (result, run) for result, run in rows}
+
+
+async def replaced_values(session: AsyncSession, current: list[Result]) -> dict[UUID, Result]:
+    """For each current value past version 1, the row it replaced ("was 6.5")."""
+    later = [r for r in current if r.version > 1]
+    if not later:
+        return {}
+    rows = await session.scalars(
+        select(Result)
+        .where(
+            Result.test_run_id.in_({r.test_run_id for r in later}),
+            Result.parameter_id.in_({r.parameter_id for r in later}),
+            Result.is_current.is_(False),
+        )
+        .order_by(Result.parameter_id, Result.version.desc())
+        .ext(distinct_on(Result.parameter_id))
+    )
+    return {row.parameter_id: row for row in rows}
