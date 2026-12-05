@@ -68,6 +68,17 @@ async def bench_only(claims: CurrentUser) -> AccessClaims:
 BenchOnly = Annotated[AccessClaims, Depends(bench_only)]
 
 
+async def chief_only(claims: CurrentUser) -> AccessClaims:
+    """Verify, release and send back (ROLES.md: Chief Scientists; Lab Scientists never
+    verify). The service then checks the sample is in one of their sections."""
+    if Role.CHIEF_SCIENTIST not in claims.roles:
+        raise AppError(403, "not_allowed", "Only a Chief Scientist can verify and release.")
+    return claims
+
+
+ChiefOnly = Annotated[AccessClaims, Depends(chief_only)]
+
+
 async def require_csrf_header(
     x_csrf_protection: Annotated[str | None, Header()] = None,
 ) -> None:

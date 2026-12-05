@@ -10,6 +10,8 @@ Same as dev_db (migrate, role passwords, Tavnit Labs) plus, per browser:
   test changes its password, codes and phone;
 - two Tavnit Labs Managers with 2FA on and a known secret, one each for
   e2e/lab-staff.spec.ts and e2e/lab-catalogue.spec.ts (sharing one would reuse codes);
+- a Tavnit Labs Chemical Pathology Chief Scientist with 2FA on and the same known
+  secret, who verifies results in e2e/lab-request.spec.ts;
 - a Tavnit Labs Manager with no 2FA (e2e/lab-two-step.spec.ts), so each browser sets up
   two-step sign-in, saves recovery codes and signs in with one. Re-running turns it off
   again, signs out its sessions and cancels its codes.
@@ -100,6 +102,16 @@ def main() -> None:
                     prefix=prefix,
                     totp_secret=E2E_STAFF_TOTP_SECRET,
                 )
+            # A Chemical Pathology Chief Scientist who verifies (e2e/lab-request.spec.ts).
+            _seed_lab_manager(
+                connection,
+                browser,
+                staff_hash,
+                prefix="e2e-chief",
+                totp_secret=E2E_STAFF_TOTP_SECRET,
+                role="chief_scientist",
+                section="chem_path",
+            )
     engine.dispose()
     print("E2E database ready: Tavnit Labs + three console admins and a Manager per browser.")
 
@@ -149,6 +161,8 @@ def _seed_lab_manager(
     *,
     prefix: str = "e2e-manager",
     totp_secret: str | None = None,
+    role: str = "manager",
+    section: str | None = None,
 ) -> None:
     """A Tavnit Manager back at the start: password set, two-step sign-in off (or on with
     a secret the tests know), no live sessions or recovery codes. Runs as the owner, so
@@ -166,7 +180,8 @@ def _seed_lab_manager(
         params
         | {
             "id": uuid7(),
-            "name": f"E2E {'Staff ' if totp_secret else ''}Manager {browser.title()}",
+            "name": f"E2E {prefix.removeprefix('e2e-').replace('-', ' ').title()} "
+            f"{browser.title()}",
             "hash": password_hash,
             "secret": encrypt_secret(totp_secret) if totp_secret else None,
         },
@@ -174,11 +189,20 @@ def _seed_lab_manager(
     connection.execute(
         text(
             "INSERT INTO user_roles (lab_id, user_id, role) "
-            "SELECT lab_id, id, 'manager' FROM users WHERE email = :email "
+            "SELECT lab_id, id, CAST(:role AS staff_role) FROM users WHERE email = :email "
             "AND lab_id = (SELECT id FROM labs WHERE slug = :slug) ON CONFLICT DO NOTHING"
         ),
-        params,
+        params | {"role": role},
     )
+    if section is not None:
+        connection.execute(
+            text(
+                "INSERT INTO user_sections (lab_id, user_id, section) "
+                "SELECT lab_id, id, CAST(:section AS lab_section) FROM users WHERE email = :email "
+                "AND lab_id = (SELECT id FROM labs WHERE slug = :slug) ON CONFLICT DO NOTHING"
+            ),
+            params | {"section": section},
+        )
     for table, still_live in (
         ("sessions", "revoked_at IS NULL"),
         ("recovery_codes", "used_at IS NULL AND revoked_at IS NULL"),

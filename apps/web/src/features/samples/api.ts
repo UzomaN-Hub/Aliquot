@@ -51,3 +51,11 @@ export const getWorklist = (lab: string, section: Section) =>
   withLabToken(lab, (token) =>
     apiRequest(`/samples/worklist?section=${section}`, worklistSchema, { accessToken: token }),
   );
+
+/** Decision 038: resulted samples waiting for a Chief Scientist. */
+export const getVerificationQueue = (lab: string, section: Section) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/samples/verification?section=${section}`, worklistSchema, {
+      accessToken: token,
+    }),
+  );

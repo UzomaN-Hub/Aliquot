@@ -54,11 +54,26 @@ export const sheetSchema = z.object({
             })
             .nullable(),
           calc_note: z.string().nullable(),
+          previous: z
+            .object({
+              value: z.string(),
+              flag: flag.nullable(),
+              unit: z.string().nullable(),
+              released_at: z.string().nullable(),
+            })
+            .nullable()
+            .optional(),
         }),
       ),
     }),
   ),
   can_edit: z.boolean(),
+  can_verify: z.boolean().optional().default(false),
+  entered_by: z.array(z.string()).optional().default([]),
+  entered_at: z.string().nullable().optional().default(null),
+  verified_by: z.string().nullable().optional().default(null),
+  released_at: z.string().nullable().optional().default(null),
+  sent_back: z.string().nullable().optional().default(null),
 });
 export type Sheet = z.infer<typeof sheetSchema>;
 export type SheetParameter = Sheet["tests"][number]["parameters"][number];

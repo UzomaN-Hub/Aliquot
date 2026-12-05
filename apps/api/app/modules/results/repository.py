@@ -1,9 +1,10 @@
 from uuid import UUID
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.results.models import Result, TestRun
+from app.modules.results.models import Result, TestRun, TestRunStatus
 
 # Every query runs inside a lab-scoped transaction: RLS adds the lab filter.
 
@@ -37,3 +38,25 @@ async def retire(session: AsyncSession, result_ids: list[UUID]) -> None:
     if not result_ids:
         return
     await session.execute(update(Result).where(Result.id.in_(result_ids)).values(is_current=False))
+
+
+async def previous(
+    session: AsyncSession, sample_ids: list[UUID], parameter_ids: list[UUID]
+) -> dict[UUID, tuple[Result, TestRun]]:
+    """Each parameter's latest RELEASED value among these samples (the patient's earlier
+    samples): what the Chief Scientist compares against (FLOWS §5.2)."""
+    if not sample_ids or not parameter_ids:
+        return {}
+    rows = await session.execute(
+        select(Result, TestRun)
+        .join(TestRun, TestRun.id == Result.test_run_id)
+        .where(
+            TestRun.sample_id.in_(sample_ids),
+            TestRun.status == TestRunStatus.RELEASED,
+            Result.parameter_id.in_(parameter_ids),
+            Result.is_current.is_(True),
+        )
+        .order_by(Result.parameter_id, TestRun.released_at.desc())
+        .ext(distinct_on(Result.parameter_id))  # the latest one per parameter
+    )
+    return {result.parameter_id: (result, run) for result, run in rows}

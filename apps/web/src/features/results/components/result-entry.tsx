@@ -194,6 +194,9 @@ function EntryForm({
             : "Results can be entered once this sample is received at reception."}
         </Banner>
       )}
+      {sheet.sent_back && !saved && (
+        <Banner severity="warning">Sent back by verification: {sheet.sent_back}</Banner>
+      )}
       {saved && <Banner severity="success">{saved}</Banner>}
       <FormError message={error && !error.field ? error.message : null} />
 

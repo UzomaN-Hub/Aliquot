@@ -165,3 +165,10 @@ async def lock_active_managers(session: AsyncSession) -> list[UUID]:
         .with_for_update(of=User)
     )
     return list(rows)
+
+
+async def names(session: AsyncSession, user_ids: list[UUID]) -> dict[UUID, str]:
+    if not user_ids:
+        return {}
+    rows = await session.execute(select(User.id, User.full_name).where(User.id.in_(user_ids)))
+    return {user_id: name for user_id, name in rows}
