@@ -77,16 +77,51 @@ async def recollection_of(session: AsyncSession, sample_id: UUID) -> str | None:
 WORKLIST_LIMIT = 300
 
 
-async def worklist(session: AsyncSession, section: Section) -> list[Sample]:
-    """A section's samples on the bench, STAT first, then the earliest due. Matches
-    samples_worklist_idx (migration 0014) column for column, so no sort is needed."""
+BENCH = (SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS)
+VERIFICATION = (SampleStatus.RESULTED,)
+
+
+async def worklist(
+    session: AsyncSession, section: Section, statuses: tuple[SampleStatus, ...] = BENCH
+) -> list[Sample]:
+    """A section's samples in these statuses, STAT first, then the earliest due. Matches
+    samples_worklist_idx (bench, migration 0014) and samples_verification_idx (resulted,
+    migration 0016) column for column, so no sort is needed."""
     rows = await session.scalars(
         select(Sample)
-        .where(
-            Sample.section == section,
-            Sample.status.in_([SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS]),
-        )
+        .where(Sample.section == section, Sample.status.in_(statuses))
         .order_by(Sample.is_stat.desc(), Sample.due_at)
         .limit(WORKLIST_LIMIT)
+    )
+    return list(rows)
+
+
+async def sent_back(session: AsyncSession, sample_ids: list[UUID]) -> dict[UUID, str]:
+    """The latest "sent back" note for each sample that has one (resulted → in progress)."""
+    if not sample_ids:
+        return {}
+    rows = await session.execute(
+        select(SampleEvent.sample_id, SampleEvent.note)
+        .where(
+            SampleEvent.sample_id.in_(sample_ids),
+            SampleEvent.from_status == SampleStatus.RESULTED,
+            SampleEvent.to_status == SampleStatus.IN_PROGRESS,
+        )
+        .order_by(SampleEvent.at)
+    )
+    return {sample_id: note or "" for sample_id, note in rows}
+
+
+async def released_for_requests(
+    session: AsyncSession, request_ids: list[UUID], section: Section
+) -> list[UUID]:
+    if not request_ids:
+        return []
+    rows = await session.scalars(
+        select(Sample.id).where(
+            Sample.request_id.in_(request_ids),
+            Sample.section == section,
+            Sample.status == SampleStatus.RELEASED,
+        )
     )
     return list(rows)

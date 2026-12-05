@@ -87,6 +87,7 @@ export const worklistSchema = z.object({
       sex: z.enum(["M", "F"]),
       date_of_birth: z.string(),
       dob_estimated: z.boolean(),
+      sent_back: z.string().nullable().optional(),
     }),
   ),
   truncated: z.boolean(),

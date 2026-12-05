@@ -153,8 +153,29 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(watcher.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
   await watching.close();
 
+  // ── Verify and release (Stage 8, decision 038): Milestone 1 ─────────────
+  const office = await browser.newContext();
+  const chief = await office.newPage();
+  await chief.goto("/l/tavnit/sign-in");
+  await chief.getByLabel("Email").fill(`e2e-chief-${testInfo.project.name}@tavnit-labs.example`);
+  await chief.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await chief.getByRole("button", { name: "Sign in" }).click();
+  await chief.getByLabel("6-digit code").fill(totp(SECRET));
+  await chief.getByRole("button", { name: "Sign in" }).click();
+  await chief.getByRole("link", { name: "Verification", exact: true }).click();
+  await chief.getByRole("link", { name: `Review ${number}-CP1` }).click();
+  const reviewed = chief.getByRole("row").filter({ hasText: "Glucose (fasting)" });
+  await expect(reviewed).toContainText("1.9");
+  await expect(reviewed).toContainText("CL");
+  await expect(chief.getByText(/Entered by /)).toBeVisible();
+  await chief.getByRole("button", { name: "Verify and release" }).click();
+  await expect(chief.getByText(/Verified and released\. Verified by E2E Chief/)).toBeVisible();
+  await chief.getByRole("link", { name: "← Verification" }).click();
+  await expect(chief.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
+  await office.close();
+
   await page.reload();
-  await expect(tube).toContainText("Resulted"); // results went in at the bench
+  await expect(tube).toContainText("Released"); // entered, verified and released
 
   // ── The patient's history shows it, paid ────────────────────────────────
   await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();

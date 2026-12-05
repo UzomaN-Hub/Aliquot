@@ -171,7 +171,9 @@ async def for_requests(
 
 # ── A sample's life (FLOWS §3.5, §4.1, decision 035) ─────────────────────
 # Each action is allowed only from certain statuses: one table, read by one function.
-type SampleAction = Literal["collect", "receive", "reject", "start", "result"]
+type SampleAction = Literal[
+    "collect", "receive", "reject", "start", "result", "release", "send_back"
+]
 
 SAMPLE_ACTIONS: dict[SampleAction, tuple[frozenset[SampleStatus], SampleStatus]] = {
     "collect": (frozenset({SampleStatus.AWAITING_COLLECTION}), SampleStatus.COLLECTED),
@@ -181,6 +183,9 @@ SAMPLE_ACTIONS: dict[SampleAction, tuple[frozenset[SampleStatus], SampleStatus]]
     # Result entry (decision 037): some values in, then all of them.
     "start": (frozenset({SampleStatus.RECEIVED}), SampleStatus.IN_PROGRESS),
     "result": (frozenset({SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS}), SampleStatus.RESULTED),
+    # Verification (decision 038).
+    "release": (frozenset({SampleStatus.RESULTED}), SampleStatus.RELEASED),
+    "send_back": (frozenset({SampleStatus.RESULTED}), SampleStatus.IN_PROGRESS),
 }
 
 _WHY_NOT: dict[SampleStatus, str] = {
@@ -494,6 +499,17 @@ async def _announce(claims: AccessClaims, result: SampleOut | dict[str, Any], ch
 # ── Worklist (PAGES.md 20, FLOWS §4.2, decision 036) ─────────────────────
 async def worklist(claims: AccessClaims, section: Section) -> WorklistOut:
     """A section's received samples: STAT first, then the earliest due."""
+    return await _list(claims, section, repository.BENCH)
+
+
+async def verification_queue(claims: AccessClaims, section: Section) -> WorklistOut:
+    """A section's resulted samples waiting for a Chief Scientist (decision 038)."""
+    return await _list(claims, section, repository.VERIFICATION)
+
+
+async def _list(
+    claims: AccessClaims, section: Section, statuses: tuple[SampleStatus, ...]
+) -> WorklistOut:
     if section.value not in claims.sections:
         raise AppError(
             403,
@@ -501,7 +517,10 @@ async def worklist(claims: AccessClaims, section: Section) -> WorklistOut:
             f"You work in other sections. Ask a manager to add {SECTION_NAMES[section]}.",
         )
     async with lab_transaction(claims.lab_id) as session:
-        rows = await repository.worklist(session, section)
+        rows = await repository.worklist(session, section, statuses)
+        notes = await repository.sent_back(
+            session, [s.id for s in rows if s.status is SampleStatus.IN_PROGRESS]
+        )
         requests = await _bench_requests(session, [s.request_id for s in rows])
         people = await patients.patients_for_bench(
             session, [r.patient_id for r in requests.values()]
@@ -526,6 +545,7 @@ async def worklist(claims: AccessClaims, section: Section) -> WorklistOut:
                 sex=person.sex.value,
                 date_of_birth=person.date_of_birth,
                 dob_estimated=person.dob_estimated,
+                sent_back=notes.get(s.id),
             )
         )
     return WorklistOut(
@@ -615,3 +635,44 @@ async def announce(claims: AccessClaims, section: Section, sample_id: UUID, chan
         section.value,
         {"type": change, "section": section.value, "sample_id": str(sample_id)},
     )
+
+
+# ── Verification (decision 038) ──────────────────────────────────────────
+async def verify_step(
+    session: AsyncSession,
+    claims: AccessClaims,
+    client: "ClientInfo",
+    sample_id: UUID,
+    action: Literal["release", "send_back"],
+    note: str | None = None,
+) -> SampleStatus:
+    """Released, or sent back to the bench with the Chief Scientist's note. Inside the
+    caller's transaction."""
+    sample = await repository.get(session, sample_id, lock=True)
+    if sample is None:
+        raise sample_not_found()
+    _check_section(claims, sample)
+    before = _move(sample, action)
+    await session.flush()
+    await _record(
+        session,
+        claims,
+        client,
+        sample,
+        before,
+        "sample.released" if action == "release" else "sample.sent_back",
+        {"note": note} if note else {},
+        note=note,
+    )
+    return sample.status
+
+
+async def return_note(session: AsyncSession, sample_id: UUID) -> str | None:
+    return (await repository.sent_back(session, [sample_id])).get(sample_id)
+
+
+async def released_samples_for(
+    session: AsyncSession, request_ids: list[UUID], section: Section
+) -> list[UUID]:
+    """A patient's released samples in a section: where previous results live."""
+    return await repository.released_for_requests(session, request_ids, section)

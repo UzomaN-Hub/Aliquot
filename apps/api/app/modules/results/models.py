@@ -50,6 +50,9 @@ class TestRun(Base):
     current_version: Mapped[int] = mapped_column(server_default="0")
     entered_at: Mapped[datetime | None]
     entered_by: Mapped[UUID | None]
+    verified_at: Mapped[datetime | None]  # decision 038
+    verified_by: Mapped[UUID | None]
+    released_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

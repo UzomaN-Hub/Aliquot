@@ -64,6 +64,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             label: "Worklist",
             description: "Your section's samples, live",
           },
+          ...(session.user.roles.includes("chief_scientist")
+            ? [
+                {
+                  href: `${base}/verification`,
+                  label: "Verification",
+                  description: "Review and release results",
+                },
+              ]
+            : []),
           {
             href: `${base}/reception`,
             label: "Reception",

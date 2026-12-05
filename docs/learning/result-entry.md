@@ -48,3 +48,9 @@ They use the **stored, rounded** inputs: the numbers that will be on the report.
 The browser runs the same flag rules so the scientist sees **CH** the moment they type. The server runs them again on save and stores its own answer; the page then shows what the server stored.
 
 Both copies are tested against the same cases, so they can't quietly drift apart.
+
+## 7. Verify and release (decision 038)
+- A sample with every value entered waits in its section's **verification queue**.
+- A Chief Scientist reviews it beside the patient's **previous** values. Comparing a new potassium of 6.5 with last month's 3.9 catches swapped tubes and errors that a range check alone misses (a "delta check" done by eye).
+- **Verify and release** records who verified and when. **Send back** returns it to the bench with a note. Saving it again (changed or not) sends it back to the queue.
+- The previous value comes from one query with Postgres's `DISTINCT ON (parameter_id)`, ordered by release time newest first: "the first row for each parameter", i.e. the latest released value. In code: `.ext(distinct_on(Result.parameter_id))` in `results/repository.py`.

@@ -65,7 +65,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **sample_events** — lab_id, sample_id, from_status, to_status, at, by, note *(status history; powers the timeline and TAT)*
 
 ## 6. Results (chemical pathology & haematology)
-- **test_runs** — id, lab_id, sample_id, test_id, status (`pending`/`entered`/`verified`/`released`/`amended`), current_version, entered_at/by *(one per test per sample; decision 037)*
+- **test_runs** — id, lab_id, sample_id, test_id, status (`pending`/`entered`/`verified`/`released`/`amended`), current_version, entered_at/by *(one per test per sample; decision 037)*, verified_at/by, released_at *(decision 038: release after verification, checked by the database)*
 - **results** — id, lab_id, test_run_id, parameter_id, version, parameter_code/name *(snap)*, value_numeric, value_text, unit *(snap)*, ref_low/ref_high/crit_low/crit_high *(snap)*, range_note *(why no flag)*, flag (`N`/`H`/`L`/`CH`/`CL`/`ABN`, null when no range applies), is_calculated, is_current, entered_by, entered_at, amend_reason *(decision 037: the app role may UPDATE only `is_current`; values are never edited)*
 - **result_comments** — lab_id, test_run_id, kind (`blood_film`/`general`), structured (jsonb), text, version
 

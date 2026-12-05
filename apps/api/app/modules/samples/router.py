@@ -10,7 +10,13 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 
 from app.core.enums import Section
-from app.modules.auth.dependencies import BenchOnly, CurrentUser, FrontDeskOnly, client_info
+from app.modules.auth.dependencies import (
+    BenchOnly,
+    ChiefOnly,
+    CurrentUser,
+    FrontDeskOnly,
+    client_info,
+)
 from app.modules.idempotency.dependencies import IdempotencyKey
 from app.modules.samples import service
 from app.modules.samples.schemas import CollectRequest, RejectRequest, SampleOut, WorklistOut
@@ -21,6 +27,11 @@ router = APIRouter(prefix="/v1/samples", tags=["samples"])
 @router.get("/worklist", summary="A section's received samples: STAT first, then due")
 async def worklist(section: Section, claims: BenchOnly) -> WorklistOut:
     return await service.worklist(claims, section)
+
+
+@router.get("/verification", summary="A section's resulted samples, waiting to be verified")
+async def verification_queue(section: Section, claims: ChiefOnly) -> WorklistOut:
+    return await service.verification_queue(claims, section)
 
 
 @router.get("/barcode/{barcode}", summary="The sample behind a scanned barcode")

@@ -17,3 +17,22 @@ export const saveResults = (lab: string, sampleId: string, body: SaveBody, key: 
       body,
     }),
   );
+
+export const verifyResults = (lab: string, sampleId: string, key: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/results/sample/${sampleId}/verify`, sheetSchema, {
+      method: "POST",
+      accessToken: token,
+      headers: { "Idempotency-Key": key },
+    }),
+  );
+
+export const sendBack = (lab: string, sampleId: string, comment: string, key: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/results/sample/${sampleId}/send-back`, sheetSchema, {
+      method: "POST",
+      accessToken: token,
+      headers: { "Idempotency-Key": key },
+      body: { comment },
+    }),
+  );

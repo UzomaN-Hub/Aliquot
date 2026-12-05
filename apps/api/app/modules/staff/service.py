@@ -578,3 +578,8 @@ async def new_invite_link(
         return await idempotency_service.run_once(
             session, claims, key, fingerprint, action, stored_copy=_without_link
         )
+
+
+async def names(session: AsyncSession, user_ids: list[UUID]) -> dict[UUID, str]:
+    """Full names by id, inside the caller's transaction (who entered, who verified)."""
+    return await repository.names(session, list(set(user_ids)))

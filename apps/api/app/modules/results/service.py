@@ -31,14 +31,17 @@ from app.modules.results.models import Result, ResultFlag, TestRun, TestRunStatu
 from app.modules.results.schemas import (
     CurrentValue,
     EntrySheet,
+    PreviousValue,
     RangeShown,
     SaveResultsRequest,
+    SendBackRequest,
     SheetParameter,
     SheetPatient,
     SheetTest,
 )
 from app.modules.samples import service as samples
 from app.modules.samples.service import SampleStatus
+from app.modules.staff import service as staff
 from app.modules.tenants import service as tenants
 
 if TYPE_CHECKING:
@@ -144,19 +147,60 @@ async def _load(
     return sample, request, patient, tests, runs, current
 
 
+@dataclass(frozen=True)
+class _Extras:
+    previous: dict[UUID, tuple[Result, TestRun]]
+    names: dict[UUID, str]
+    sent_back: str | None
+
+
+async def _extras(
+    session: AsyncSession,
+    sample: Any,
+    request: Any,
+    tests: list[EntryTest],
+    runs: dict[UUID, TestRun],
+) -> _Extras:
+    """What the review adds: earlier released values, and who did what."""
+    request_ids = await requests.request_ids_for_patient(session, request.patient_id)
+    earlier = [
+        sid
+        for sid in await samples.released_samples_for(session, request_ids, sample.section)
+        if sid != sample.id
+    ]
+    parameter_ids = [p.id for t in tests for p in t.parameters]
+    people = [r.entered_by for r in runs.values() if r.entered_by] + [
+        r.verified_by for r in runs.values() if r.verified_by
+    ]
+    return _Extras(
+        previous=await repository.previous(session, earlier, parameter_ids),
+        names=await staff.names(session, people),
+        sent_back=await samples.return_note(session, sample.id),
+    )
+
+
 async def sheet(claims: AccessClaims, sample_id: UUID) -> EntrySheet:
     async with lab_transaction(claims.lab_id) as session:
-        loaded = await _load(session, claims, sample_id, lock=False)
-    return _sheet(*loaded)
+        return await _full_sheet(session, claims, sample_id)
+
+
+async def _full_sheet(session: AsyncSession, claims: AccessClaims, sample_id: UUID) -> EntrySheet:
+    sample, request, patient, tests, runs, current = await _load(
+        session, claims, sample_id, lock=False
+    )
+    extras = await _extras(session, sample, request, tests, runs)
+    return _sheet(claims, sample, request, patient, tests, runs, current, extras)
 
 
 def _sheet(
+    claims: AccessClaims,
     sample: Any,
     request: Any,
     patient: _Patient,
     tests: list[EntryTest],
     runs: dict[UUID, TestRun],
     current: dict[UUID, Result],
+    extras: _Extras,
 ) -> EntrySheet:
     out: list[SheetTest] = []
     for test in tests:
@@ -194,6 +238,7 @@ def _sheet(
                     ),
                     current=_value_out(current[p.id], p) if p.id in current else None,
                     calc_note=calc_note,
+                    previous=_previous(extras.previous.get(p.id), p),
                 )
             )
         run = runs.get(test.id)
@@ -226,6 +271,28 @@ def _sheet(
         ),
         tests=out,
         can_edit=sample.status in ENTRY_STATUSES,
+        can_verify=(sample.status is SampleStatus.RESULTED and "chief_scientist" in claims.roles),
+        entered_by=sorted(
+            {extras.names.get(r.entered_by, "") for r in runs.values() if r.entered_by} - {""}
+        ),
+        entered_at=max((r.entered_at for r in runs.values() if r.entered_at), default=None),
+        verified_by=next(
+            (extras.names.get(r.verified_by) for r in runs.values() if r.verified_by), None
+        ),
+        released_at=max((r.released_at for r in runs.values() if r.released_at), default=None),
+        sent_back=extras.sent_back if sample.status is SampleStatus.IN_PROGRESS else None,
+    )
+
+
+def _previous(found: tuple[Result, TestRun] | None, param: EntryParameter) -> PreviousValue | None:
+    if found is None:
+        return None
+    row, run = found
+    return PreviousValue(
+        value=_value_out(row, param).value,
+        flag=row.flag.value if row.flag else None,
+        unit=row.unit,
+        released_at=run.released_at,
     )
 
 
@@ -399,12 +466,13 @@ async def save(
                 }
             )
 
-        if changed:
-            complete = all(
-                runs.get(t.id) is not None and runs[t.id].status is TestRunStatus.ENTERED
-                for t in tests
-            )
+        complete = all(
+            runs.get(t.id) is not None and runs[t.id].status is TestRunStatus.ENTERED for t in tests
+        )
+        if changed or (complete and sample.status is SampleStatus.IN_PROGRESS):
+            # A sample sent back and saved again unchanged goes back to verification too.
             await samples.mark_results(session, claims, client, sample.id, complete=complete)
+        if changed:
             criticals = [
                 f"{c['test']}.{code}"
                 for c in changed
@@ -422,12 +490,103 @@ async def save(
                 after={"barcode": sample.barcode, "tests": changed, "criticals": criticals},
                 ip=client.ip,
             )
-        loaded = await _load(session, claims, sample_id, lock=False)
-        return _sheet(*loaded)
+        return await _full_sheet(session, claims, sample_id)
 
     fingerprint = request_hash(["results", str(sample_id), body.model_dump(mode="json")])
     async with lab_transaction(claims.lab_id) as session:
         result = await idempotency.run_once(session, claims, key, fingerprint, action)
     out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
     await samples.announce(claims, out.section, out.sample_id, "sample.results")
+    return result
+
+
+# ── Verify and release, or send back (FLOWS §5, decision 038) ────────────
+def _not_ready() -> AppError:
+    return AppError(409, "not_ready", "Only a sample with all its results entered can be verified.")
+
+
+async def verify(
+    claims: AccessClaims, sample_id: UUID, key: str | None, client: "ClientInfo"
+) -> EntrySheet | dict[str, Any]:
+    """A Chief Scientist of the section verifies and releases, own entries included;
+    their name is recorded as the accountable verifier (ROLES.md)."""
+
+    async def action() -> EntrySheet:
+        sample, _, _, tests, runs, current = await _load(session, claims, sample_id, lock=True)
+        if sample.status is not SampleStatus.RESULTED or any(
+            runs.get(t.id) is None or runs[t.id].status is not TestRunStatus.ENTERED for t in tests
+        ):
+            raise _not_ready()
+        now = datetime.now(UTC)
+        for run in runs.values():
+            run.status = TestRunStatus.RELEASED
+            run.verified_at = now
+            run.verified_by = claims.user_id
+            run.released_at = now
+        await session.flush()
+        await samples.verify_step(session, claims, client, sample.id, "release")
+        criticals = [
+            r.parameter_code for r in current.values() if r.flag and r.flag.value in ("CH", "CL")
+        ]
+        await audit.record(
+            session,
+            lab_id=claims.lab_id,
+            actor_type=ActorType.USER,
+            actor_id=claims.user_id,
+            action="result.released",
+            entity="sample",
+            entity_id=sample.id,
+            after={
+                "barcode": sample.barcode,
+                "tests": sorted(t.code for t in tests),
+                "versions": {t.code: runs[t.id].current_version for t in tests},
+                "criticals": sorted(criticals),
+            },
+            ip=client.ip,
+        )
+        return await _full_sheet(session, claims, sample_id)
+
+    async with lab_transaction(claims.lab_id) as session:
+        result = await idempotency.run_once(
+            session, claims, key, request_hash(["verify", str(sample_id)]), action
+        )
+    out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
+    await samples.announce(claims, out.section, out.sample_id, "sample.released")
+    return result
+
+
+async def send_back(
+    claims: AccessClaims,
+    sample_id: UUID,
+    body: SendBackRequest,
+    key: str | None,
+    client: "ClientInfo",
+) -> EntrySheet | dict[str, Any]:
+    """Back to the bench with a note. The values stay; the scientist corrects (new
+    versions) or confirms, and saves again to send it back for verification."""
+    comment = body.comment.strip()
+
+    async def action() -> EntrySheet:
+        sample, _, _, _, _, _ = await _load(session, claims, sample_id, lock=True)
+        if sample.status is not SampleStatus.RESULTED:
+            raise _not_ready()
+        await samples.verify_step(session, claims, client, sample.id, "send_back", comment)
+        await audit.record(
+            session,
+            lab_id=claims.lab_id,
+            actor_type=ActorType.USER,
+            actor_id=claims.user_id,
+            action="result.sent_back",
+            entity="sample",
+            entity_id=sample.id,
+            after={"barcode": sample.barcode, "comment": comment},
+            ip=client.ip,
+        )
+        return await _full_sheet(session, claims, sample_id)
+
+    fingerprint = request_hash(["send_back", str(sample_id), comment])
+    async with lab_transaction(claims.lab_id) as session:
+        result = await idempotency.run_once(session, claims, key, fingerprint, action)
+    out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
+    await samples.announce(claims, out.section, out.sample_id, "sample.sent_back")
     return result

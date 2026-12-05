@@ -416,3 +416,8 @@ async def labels_printed(
     async with lab_transaction(claims.lab_id) as session:
         result = await idempotency.run_once(session, claims, key, fingerprint, action)
     return result if isinstance(result, dict) else result.model_dump(mode="json")
+
+
+async def request_ids_for_patient(session: AsyncSession, patient_id: UUID) -> list[UUID]:
+    """Inside the caller's transaction: where to look for previous results."""
+    return [r.id for r in await repository.for_patient(session, patient_id)]

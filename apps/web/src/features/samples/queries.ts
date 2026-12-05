@@ -4,23 +4,39 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { requestKeys } from "@/features/requests/queries";
 
-import { collectSample, getWorklist, receiveSample, rejectSample } from "./api";
+import {
+  collectSample,
+  getVerificationQueue,
+  getWorklist,
+  receiveSample,
+  rejectSample,
+} from "./api";
 import type { RejectionReason, Sample, Section } from "./schemas";
 
 export const newIdempotencyKey = () => crypto.randomUUID();
 
+export type ListMode = "bench" | "verification";
+
 export const sampleKeys = {
-  worklist: (lab: string, section: Section) => ["lab", lab, "worklist", section] as const,
+  lists: (lab: string) => ["lab", lab, "worklist"] as const,
+  worklist: (lab: string, section: Section, mode: ListMode = "bench") =>
+    ["lab", lab, "worklist", mode, section] as const,
 };
 
 /**
  * A section's worklist. Always fresh (FRONTEND.md §4: worklists revalidate every time);
  * live updates refetch it at once, and without them it refreshes every 30 s.
  */
-export function useWorklist(lab: string, section: Section, live: boolean) {
+export function useWorklist(
+  lab: string,
+  section: Section,
+  live: boolean,
+  mode: ListMode = "bench",
+) {
   return useQuery({
-    queryKey: sampleKeys.worklist(lab, section),
-    queryFn: () => getWorklist(lab, section),
+    queryKey: sampleKeys.worklist(lab, section, mode),
+    queryFn: () =>
+      mode === "bench" ? getWorklist(lab, section) : getVerificationQueue(lab, section),
     staleTime: 0,
     refetchInterval: live ? false : 30_000,
   });

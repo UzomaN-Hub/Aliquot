@@ -22,6 +22,15 @@ class CurrentValue(BaseModel):
     entered_at: datetime
 
 
+class PreviousValue(BaseModel):
+    """The patient's last released value for this parameter, for comparison."""
+
+    value: str
+    flag: str | None
+    unit: str | None
+    released_at: datetime | None
+
+
 class SheetParameter(BaseModel):
     id: UUID
     code: str
@@ -35,6 +44,7 @@ class SheetParameter(BaseModel):
     range_note: str | None = Field(description="Why there's no flag, when there's no range.")
     current: CurrentValue | None
     calc_note: str | None = Field(description="Why a calculated value isn't shown.")
+    previous: PreviousValue | None = None
 
 
 class SheetTest(BaseModel):
@@ -69,6 +79,16 @@ class EntrySheet(BaseModel):
     patient: SheetPatient
     tests: list[SheetTest]
     can_edit: bool
+    can_verify: bool = Field(description="Resulted, and you're a Chief Scientist here.")
+    entered_by: list[str] = Field(description="Who entered the current values.")
+    entered_at: datetime | None
+    verified_by: str | None
+    released_at: datetime | None
+    sent_back: str | None = Field(description="The Chief Scientist's note, if sent back.")
+
+
+class SendBackRequest(BaseModel):
+    comment: str = Field(min_length=3, max_length=500, description="What to check or redo.")
 
 
 class ValueIn(BaseModel):

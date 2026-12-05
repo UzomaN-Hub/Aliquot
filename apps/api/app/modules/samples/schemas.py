@@ -69,6 +69,9 @@ class WorklistItem(BaseModel):
     sex: str
     date_of_birth: date
     dob_estimated: bool
+    sent_back: str | None = Field(
+        default=None, description="The Chief Scientist's note, if verification sent it back."
+    )
 
 
 class WorklistOut(BaseModel):

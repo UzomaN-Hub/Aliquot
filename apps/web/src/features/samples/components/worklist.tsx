@@ -16,7 +16,7 @@ import { sectionLabels } from "@/lib/format/labels";
 import { useLiveUpdates, type LiveStatus } from "@/lib/realtime/use-live-updates";
 import { useSessionStore } from "@/stores/session";
 
-import { sampleKeys, useWorklist } from "../queries";
+import { sampleKeys, useWorklist, type ListMode } from "../queries";
 import type { Section, Worklist } from "../schemas";
 
 /**
@@ -24,7 +24,24 @@ import type { Section, Worklist } from "../schemas";
  * section, STAT first, then the earliest due. A sample received at reception appears
  * here at once, on every scientist's screen, without a refresh.
  */
-export function WorklistPage() {
+const copy = {
+  bench: {
+    count: (n: number) => `${n} waiting`,
+    empty: "Worklist clear. New samples appear here when they're received.",
+    live: "Live: new samples appear as they're received.",
+    link: (lab: string, id: string) => `/l/${lab}/samples/${id}/results`,
+    action: "Enter results for",
+  },
+  verification: {
+    count: (n: number) => `${n} to verify`,
+    empty: "Nothing to verify. Samples appear here as their results are saved.",
+    live: "Live: samples appear as their results are saved.",
+    link: (lab: string, id: string) => `/l/${lab}/samples/${id}/review`,
+    action: "Review",
+  },
+} as const;
+
+export function WorklistPage({ mode = "bench" }: { mode?: ListMode }) {
   const session = useSessionStore((state) => state.session);
   const lab = session?.lab.slug ?? "";
   const timezone = session?.lab.timezone ?? "Africa/Lagos";
@@ -36,10 +53,8 @@ export function WorklistPage() {
   const section = asked && mine.includes(asked) ? asked : mine[0];
   const queryClient = useQueryClient();
 
-  const live = useLiveUpdates(lab, (change) => {
-    void queryClient.invalidateQueries({
-      queryKey: sampleKeys.worklist(lab, change.section as Section),
-    });
+  const live = useLiveUpdates(lab, () => {
+    void queryClient.invalidateQueries({ queryKey: sampleKeys.lists(lab) });
   });
 
   if (!section) {
@@ -51,6 +66,7 @@ export function WorklistPage() {
   return (
     <SectionList
       lab={lab}
+      mode={mode}
       section={section}
       timezone={timezone}
       live={live}
@@ -77,26 +93,28 @@ export function WorklistPage() {
 }
 
 /** The design's one-line note under the count: live, or refreshing on a timer. */
-function liveNote(live: LiveStatus): string {
-  if (live === "live") return "Live: new samples appear as they're received.";
+function liveNote(live: LiveStatus, mode: ListMode): string {
+  if (live === "live") return copy[mode].live;
   if (live === "polling") return "Live updates are paused. This list refreshes every 30 seconds.";
   return "";
 }
 
 function SectionList({
   lab,
+  mode,
   section,
   timezone,
   live,
   switcher,
 }: {
   lab: string;
+  mode: ListMode;
   section: Section;
   timezone: string;
   live: LiveStatus;
   switcher: ReactNode;
 }) {
-  const worklist = useWorklist(lab, section, live === "live");
+  const worklist = useWorklist(lab, section, live === "live", mode);
   const now = useNow();
   const [search, setSearch] = useState("");
   const items = worklist.data?.items ?? [];
@@ -115,10 +133,14 @@ function SectionList({
         <div className="flex flex-col gap-1">
           <p className="text-body text-ink-secondary">{sectionLabels[section]}</p>
           <h1 className="text-display font-medium">
-            {worklist.isSuccess ? `${items.length} waiting` : "Worklist"}
+            {worklist.isSuccess
+              ? copy[mode].count(items.length)
+              : mode === "bench"
+                ? "Worklist"
+                : "Verification"}
           </h1>
           <p className="min-h-5 text-caption text-ink-muted" aria-live="polite">
-            {liveNote(live)}
+            {liveNote(live, mode)}
             {worklist.data?.truncated && " Showing the most urgent first."}
           </p>
         </div>
@@ -161,9 +183,7 @@ function SectionList({
           </Button>
         </div>
       )}
-      {worklist.isSuccess && items.length === 0 && (
-        <EmptyState message="Worklist clear. New samples appear here when they're received." />
-      )}
+      {worklist.isSuccess && items.length === 0 && <EmptyState message={copy[mode].empty} />}
       {worklist.isSuccess && items.length > 0 && shown.length === 0 && (
         <EmptyState
           message={`No samples match “${search.trim()}”.`}
@@ -205,7 +225,7 @@ function SectionList({
           </thead>
           <tbody className="stagger">
             {shown.map((item) => (
-              <Row key={item.id} item={item} lab={lab} timezone={timezone} now={now} />
+              <Row key={item.id} item={item} lab={lab} mode={mode} timezone={timezone} now={now} />
             ))}
           </tbody>
         </table>
@@ -218,11 +238,13 @@ function SectionList({
 function Row({
   item,
   lab,
+  mode,
   timezone,
   now,
 }: {
   item: Worklist["items"][number];
   lab: string;
+  mode: ListMode;
   timezone: string;
   now: number;
 }) {
@@ -234,14 +256,15 @@ function Row({
     >
       <td className="truncate pr-6 font-mono">
         <Link
-          href={`/l/${lab}/samples/${item.id}/results`}
-          aria-label={`Enter results for ${item.barcode}`}
+          href={copy[mode].link(lab, item.id)}
+          aria-label={`${copy[mode].action} ${item.barcode}`}
           className="underline decoration-transparent underline-offset-4 hover:decoration-ink-faint focus-visible:decoration-ink"
         >
           {item.barcode}
         </Link>
       </td>
-      <td className="truncate pr-6" title={item.patient_name}>
+      <td className="truncate pr-6" title={item.sent_back ?? item.patient_name}>
+        {item.sent_back && <span className="mr-2 font-semibold text-eosin-text">Sent back</span>}
         {item.patient_name}
       </td>
       <td className="truncate pr-6" title={item.tests.join(", ")}>

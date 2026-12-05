@@ -5,10 +5,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from app.modules.auth.dependencies import BenchOnly, client_info
+from app.modules.auth.dependencies import BenchOnly, ChiefOnly, client_info
 from app.modules.idempotency.dependencies import IdempotencyKey
 from app.modules.results import service
-from app.modules.results.schemas import EntrySheet, SaveResultsRequest
+from app.modules.results.schemas import EntrySheet, SaveResultsRequest, SendBackRequest
 
 router = APIRouter(prefix="/v1/results", tags=["results"])
 
@@ -27,3 +27,21 @@ async def save(
     key: IdempotencyKey,
 ) -> EntrySheet | dict[str, Any]:
     return await service.save(claims, sample_id, body, key, client_info(request))
+
+
+@router.post("/sample/{sample_id}/verify", summary="Verify and release (Chief Scientists)")
+async def verify(
+    sample_id: UUID, request: Request, claims: ChiefOnly, key: IdempotencyKey
+) -> EntrySheet | dict[str, Any]:
+    return await service.verify(claims, sample_id, key, client_info(request))
+
+
+@router.post("/sample/{sample_id}/send-back", summary="Back to the bench, with a note")
+async def send_back(
+    sample_id: UUID,
+    body: SendBackRequest,
+    request: Request,
+    claims: ChiefOnly,
+    key: IdempotencyKey,
+) -> EntrySheet | dict[str, Any]:
+    return await service.send_back(claims, sample_id, body, key, client_info(request))
