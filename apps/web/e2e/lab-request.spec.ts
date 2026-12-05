@@ -138,10 +138,23 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(arrived).toBeVisible({ timeout: 10_000 });
   await expect(arrived).toContainText(`OKONKWO, Emeka${run}`);
   await expect(arrived).toContainText("STAT");
+
+  // ── Results (Stage 7, decision 037): a critical glucose, flagged and saved ──
+  await arrived.getByRole("link", { name: `Enter results for ${number}-CP1` }).click();
+  const glucose = watcher.getByLabel("Glucose (fasting) result");
+  await glucose.fill("1.9");
+  const glucoseRow = watcher.getByRole("row").filter({ has: glucose });
+  await expect(glucoseRow).toContainText("CL"); // letters, not colour alone
+  await expect(watcher.getByText(/Critical\. Phone the requesting doctor now/)).toBeVisible();
+  await watcher.getByRole("button", { name: "Save results" }).click();
+  await expect(watcher.getByText(/All results are in/)).toBeVisible();
+  await expect(glucose).toHaveValue("1.9"); // what the server stored
+  await watcher.getByRole("link", { name: "← Worklist" }).click();
+  await expect(watcher.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
   await watching.close();
 
   await page.reload();
-  await expect(tube).toContainText("Received");
+  await expect(tube).toContainText("Resulted"); // results went in at the bench
 
   // ── The patient's history shows it, paid ────────────────────────────────
   await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();
