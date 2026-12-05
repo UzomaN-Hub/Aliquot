@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -204,7 +205,7 @@ function SectionList({
           </thead>
           <tbody className="stagger">
             {shown.map((item) => (
-              <Row key={item.id} item={item} timezone={timezone} now={now} />
+              <Row key={item.id} item={item} lab={lab} timezone={timezone} now={now} />
             ))}
           </tbody>
         </table>
@@ -216,10 +217,12 @@ function SectionList({
 /** One sample, one 40px line (design 02). Mono only for the lab number and times. */
 function Row({
   item,
+  lab,
   timezone,
   now,
 }: {
   item: Worklist["items"][number];
+  lab: string;
   timezone: string;
   now: number;
 }) {
@@ -229,7 +232,15 @@ function Row({
       aria-label={`Sample ${item.barcode}`}
       className="h-10 border-b border-hairline transition-colors hover:bg-hover"
     >
-      <td className="truncate pr-6 font-mono">{item.barcode}</td>
+      <td className="truncate pr-6 font-mono">
+        <Link
+          href={`/l/${lab}/samples/${item.id}/results`}
+          aria-label={`Enter results for ${item.barcode}`}
+          className="underline decoration-transparent underline-offset-4 hover:decoration-ink-faint focus-visible:decoration-ink"
+        >
+          {item.barcode}
+        </Link>
+      </td>
       <td className="truncate pr-6" title={item.patient_name}>
         {item.patient_name}
       </td>

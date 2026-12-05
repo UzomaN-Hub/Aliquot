@@ -670,3 +670,80 @@ async def add_parameter(
 async def tat_minutes(session: AsyncSession, test_ids: list[UUID]) -> dict[UUID, int]:
     """Each test's turnaround time, for a sample's due time at reception."""
     return {t.id: t.tat_minutes for t in await repository.tests_by_id(session, test_ids)}
+
+
+@dataclass(frozen=True)
+class EntryRange:
+    sex: str
+    age_min_days: int
+    age_max_days: int | None
+    low: Decimal | None
+    high: Decimal | None
+    critical_low: Decimal | None
+    critical_high: Decimal | None
+
+
+@dataclass(frozen=True)
+class EntryParameter:
+    id: UUID
+    code: str
+    name: str
+    unit: str | None
+    decimals: int
+    value_type: str
+    choices: list[str] | None
+    formula: str | None
+    ranges: list[EntryRange]
+
+
+@dataclass(frozen=True)
+class EntryTest:
+    id: UUID
+    code: str
+    name: str
+    section: Section
+    parameters: list[EntryParameter]
+
+
+async def entry_definitions(session: AsyncSession, test_ids: list[UUID]) -> list[EntryTest]:
+    """Tests with their parameters and current ranges, in exact decimals, for result
+    entry (decision 037). Inside the caller's transaction."""
+    out: list[EntryTest] = []
+    for test in await repository.tests_by_id(session, test_ids):
+        params = await repository.parameters(session, test.id)
+        ranges = await repository.current_ranges(session, [p.id for p in params])
+        out.append(
+            EntryTest(
+                id=test.id,
+                code=test.code,
+                name=test.name,
+                section=test.section,
+                parameters=[
+                    EntryParameter(
+                        id=p.id,
+                        code=p.code,
+                        name=p.name,
+                        unit=p.unit,
+                        decimals=p.decimals,
+                        value_type=p.value_type.value,
+                        choices=p.choices,
+                        formula=p.formula,
+                        ranges=[
+                            EntryRange(
+                                sex=r.sex.value,
+                                age_min_days=r.age_min_days,
+                                age_max_days=r.age_max_days,
+                                low=r.low,
+                                high=r.high,
+                                critical_low=r.critical_low,
+                                critical_high=r.critical_high,
+                            )
+                            for r in ranges[p.id]
+                        ],
+                    )
+                    for p in params
+                ],
+            )
+        )
+    out.sort(key=lambda t: t.code)
+    return out

@@ -171,13 +171,16 @@ async def for_requests(
 
 # ── A sample's life (FLOWS §3.5, §4.1, decision 035) ─────────────────────
 # Each action is allowed only from certain statuses: one table, read by one function.
-type SampleAction = Literal["collect", "receive", "reject"]
+type SampleAction = Literal["collect", "receive", "reject", "start", "result"]
 
 SAMPLE_ACTIONS: dict[SampleAction, tuple[frozenset[SampleStatus], SampleStatus]] = {
     "collect": (frozenset({SampleStatus.AWAITING_COLLECTION}), SampleStatus.COLLECTED),
     "receive": (frozenset({SampleStatus.COLLECTED}), SampleStatus.RECEIVED),
     # Unfit at the door, or found after spinning (haemolysed): always before results.
     "reject": (frozenset({SampleStatus.COLLECTED, SampleStatus.RECEIVED}), SampleStatus.REJECTED),
+    # Result entry (decision 037): some values in, then all of them.
+    "start": (frozenset({SampleStatus.RECEIVED}), SampleStatus.IN_PROGRESS),
+    "result": (frozenset({SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS}), SampleStatus.RESULTED),
 }
 
 _WHY_NOT: dict[SampleStatus, str] = {
@@ -534,3 +537,81 @@ async def _bench_requests(session: AsyncSession, request_ids: list[UUID]) -> Any
     from app.modules.requests import service as requests
 
     return await requests.for_bench_many(session, request_ids)
+
+
+# ── For result entry (decision 037) ──────────────────────────────────────
+@dataclass(frozen=True)
+class EntrySample:
+    id: UUID
+    barcode: str
+    section: Section
+    status: SampleStatus
+    is_stat: bool
+    request_id: UUID
+    collected_at: datetime | None
+    received_at: datetime | None
+    due_at: datetime | None
+    test_ids: list[UUID]
+
+
+async def for_entry(
+    session: AsyncSession, claims: AccessClaims, sample_id: UUID, *, lock: bool = False
+) -> EntrySample:
+    """A sample on the bench, for its own section's scientists only."""
+    sample = await repository.get(session, sample_id, lock=lock)
+    if sample is None:
+        raise sample_not_found()
+    _check_section(claims, sample)
+    return EntrySample(
+        id=sample.id,
+        barcode=sample.barcode,
+        section=sample.section,
+        status=sample.status,
+        is_stat=sample.is_stat,
+        request_id=sample.request_id,
+        collected_at=sample.collected_at,
+        received_at=sample.received_at,
+        due_at=sample.due_at,
+        test_ids=[t.test_id for t in await repository.tests_of(session, sample.id)],
+    )
+
+
+async def mark_results(
+    session: AsyncSession,
+    claims: AccessClaims,
+    client: "ClientInfo",
+    sample_id: UUID,
+    *,
+    complete: bool,
+) -> SampleStatus:
+    """Move the sample when values arrive: in progress while some are missing,
+    resulted (off to verification) once all are in. Inside the caller's transaction."""
+    sample = await repository.get(session, sample_id, lock=True)
+    if sample is None:
+        raise sample_not_found()
+    target: SampleAction = "result" if complete else "start"
+    if sample.status is SAMPLE_ACTIONS[target][1]:
+        return sample.status  # already there
+    if sample.status is SampleStatus.RESULTED and not complete:
+        return sample.status  # values are never removed, so it can't become partial
+    before = _move(sample, target)
+    await session.flush()
+    await _record(
+        session,
+        claims,
+        client,
+        sample,
+        before,
+        "sample.resulted" if complete else "sample.in_progress",
+        {},
+    )
+    return sample.status
+
+
+async def announce(claims: AccessClaims, section: Section, sample_id: UUID, change: str) -> None:
+    """For callers outside this module: tell the section's open worklists."""
+    await realtime.publish(
+        claims.lab_id,
+        section.value,
+        {"type": change, "section": section.value, "sample_id": str(sample_id)},
+    )

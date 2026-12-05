@@ -1,0 +1,39 @@
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.results.models import Result, TestRun
+
+# Every query runs inside a lab-scoped transaction: RLS adds the lab filter.
+
+
+async def runs_for_sample(
+    session: AsyncSession, sample_id: UUID, *, lock: bool = False
+) -> list[TestRun]:
+    query = select(TestRun).where(TestRun.sample_id == sample_id)
+    if lock:
+        query = query.with_for_update()
+    return list(await session.scalars(query))
+
+
+async def current_results(session: AsyncSession, run_ids: list[UUID]) -> list[Result]:
+    """Uses results_current_idx (test_run_id, parameter_id) WHERE is_current."""
+    if not run_ids:
+        return []
+    rows = await session.scalars(
+        select(Result).where(Result.test_run_id.in_(run_ids), Result.is_current.is_(True))
+    )
+    return list(rows)
+
+
+async def add(session: AsyncSession, rows: list[object]) -> None:
+    session.add_all(rows)
+    await session.flush()
+
+
+async def retire(session: AsyncSession, result_ids: list[UUID]) -> None:
+    """Mark old versions not current. The only change the database allows on results."""
+    if not result_ids:
+        return
+    await session.execute(update(Result).where(Result.id.in_(result_ids)).values(is_current=False))

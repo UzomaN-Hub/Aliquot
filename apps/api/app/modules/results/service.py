@@ -1,0 +1,433 @@
+"""Result entry for chemical pathology (PAGES 21, FLOWS §4.3, decision 037).
+
+A scientist of the sample's section types values; the server is the authority on
+everything that follows: rounding, the range that applies to this patient, the flag,
+and the calculated values. Each save adds a VERSION; nothing stored is ever edited.
+Once every value of every test is in, the sample moves on to verification (Stage 8).
+"""
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import lab_transaction
+from app.core.errors import AppError
+from app.core.ids import uuid7
+from app.core.security import AccessClaims
+from app.modules.audit import service as audit
+from app.modules.audit.service import ActorType
+from app.modules.catalogue import service as catalogue
+from app.modules.catalogue.service import EntryParameter, EntryTest
+from app.modules.idempotency import service as idempotency
+from app.modules.idempotency.service import request_hash
+from app.modules.patients import service as patients
+from app.modules.requests import service as requests
+from app.modules.results import clinical, repository
+from app.modules.results.models import Result, ResultFlag, TestRun, TestRunStatus
+from app.modules.results.schemas import (
+    CurrentValue,
+    EntrySheet,
+    RangeShown,
+    SaveResultsRequest,
+    SheetParameter,
+    SheetPatient,
+    SheetTest,
+)
+from app.modules.samples import service as samples
+from app.modules.samples.service import SampleStatus
+from app.modules.tenants import service as tenants
+
+if TYPE_CHECKING:
+    from app.modules.auth.service import ClientInfo
+
+# Values may be entered on a sample that's received, part-way, or resulted but not yet
+# verified (a correction makes a new version). Verification (Stage 8) closes the door.
+ENTRY_STATUSES = frozenset({SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS, SampleStatus.RESULTED})
+LARGEST = Decimal("1e9")
+
+
+def _why_closed(status: SampleStatus) -> str:
+    if status in (SampleStatus.AWAITING_COLLECTION, SampleStatus.COLLECTED):
+        return "Receive this sample at reception before entering results."
+    if status is SampleStatus.REJECTED:
+        return "This sample was rejected. Enter results on its recollection."
+    return "This sample's results are verified. Changes go through an amendment."
+
+
+@dataclass(frozen=True)
+class _Patient:
+    name: str
+    sex: str
+    date_of_birth: date
+    dob_estimated: bool
+    age_days: int
+    age_years: int
+
+
+async def _patient(
+    session: AsyncSession, claims: AccessClaims, patient_id: UUID, taken: datetime | None
+) -> _Patient:
+    """The patient's age on the day the sample was taken, in the lab's timezone: that
+    is the age the reference range is chosen by."""
+    person = await patients.patient_for_label(session, patient_id)
+    zone = await tenants.lab_timezone(session, claims.lab_id)
+    on = (taken or datetime.now(UTC)).astimezone(zone).date()
+    dob = person.date_of_birth
+    years = on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
+    return _Patient(
+        name=f"{person.surname.upper()}, {person.other_names}",
+        sex=person.sex.value,
+        date_of_birth=dob,
+        dob_estimated=person.dob_estimated,
+        age_days=(on - dob).days,
+        age_years=years,
+    )
+
+
+def _ranges(param: EntryParameter) -> list[clinical.Range]:
+    return [
+        clinical.Range(
+            sex=r.sex,
+            age_min_days=r.age_min_days,
+            age_max_days=r.age_max_days,
+            low=r.low,
+            high=r.high,
+            critical_low=r.critical_low,
+            critical_high=r.critical_high,
+        )
+        for r in param.ranges
+    ]
+
+
+def _shown(value: Decimal | None, decimals: int) -> str:
+    return "" if value is None else str(clinical.rounded(value, decimals))
+
+
+def _value_out(row: Result, param: EntryParameter) -> CurrentValue:
+    text = (
+        _shown(row.value_numeric, param.decimals)
+        if row.value_numeric is not None
+        else (row.value_text or "")
+    )
+    return CurrentValue(
+        value=text,
+        flag=row.flag.value if row.flag else None,
+        version=row.version,
+        entered_at=row.entered_at,
+    )
+
+
+def _numeric_inputs(current: dict[UUID, Result], test: EntryTest) -> dict[str, Decimal]:
+    return {
+        p.code: current[p.id].value_numeric  # type: ignore[misc]
+        for p in test.parameters
+        if p.id in current and current[p.id].value_numeric is not None and not p.formula
+    }
+
+
+async def _load(
+    session: AsyncSession, claims: AccessClaims, sample_id: UUID, *, lock: bool
+) -> tuple[Any, Any, _Patient, list[EntryTest], dict[UUID, TestRun], dict[UUID, Result]]:
+    sample = await samples.for_entry(session, claims, sample_id, lock=lock)
+    request = await requests.for_bench(session, sample.request_id)
+    patient = await _patient(session, claims, request.patient_id, sample.collected_at)
+    tests = await catalogue.entry_definitions(session, sample.test_ids)
+    runs = {r.test_id: r for r in await repository.runs_for_sample(session, sample.id, lock=lock)}
+    current = {
+        r.parameter_id: r
+        for r in await repository.current_results(session, [r.id for r in runs.values()])
+    }
+    return sample, request, patient, tests, runs, current
+
+
+async def sheet(claims: AccessClaims, sample_id: UUID) -> EntrySheet:
+    async with lab_transaction(claims.lab_id) as session:
+        loaded = await _load(session, claims, sample_id, lock=False)
+    return _sheet(*loaded)
+
+
+def _sheet(
+    sample: Any,
+    request: Any,
+    patient: _Patient,
+    tests: list[EntryTest],
+    runs: dict[UUID, TestRun],
+    current: dict[UUID, Result],
+) -> EntrySheet:
+    out: list[SheetTest] = []
+    for test in tests:
+        inputs = _numeric_inputs(current, test)
+        params: list[SheetParameter] = []
+        for p in test.parameters:
+            applies = clinical.pick_range(_ranges(p), patient.sex, patient.age_days)
+            calc_note = None
+            if p.formula and p.id not in current:
+                calc_note = clinical.calculate(
+                    p.formula, inputs, patient.sex, patient.age_years
+                ).note
+            params.append(
+                SheetParameter(
+                    id=p.id,
+                    code=p.code,
+                    name=p.name,
+                    unit=p.unit,
+                    decimals=p.decimals,
+                    value_type=p.value_type,
+                    choices=p.choices,
+                    formula=p.formula,
+                    range=RangeShown(
+                        low=_float(applies.low),
+                        high=_float(applies.high),
+                        critical_low=_float(applies.critical_low),
+                        critical_high=_float(applies.critical_high),
+                    )
+                    if applies
+                    else None,
+                    range_note=(
+                        clinical.NO_RANGE_NOTE
+                        if applies is None and p.value_type == "numeric"
+                        else None
+                    ),
+                    current=_value_out(current[p.id], p) if p.id in current else None,
+                    calc_note=calc_note,
+                )
+            )
+        run = runs.get(test.id)
+        out.append(
+            SheetTest(
+                id=test.id,
+                code=test.code,
+                name=test.name,
+                status=run.status.value if run else TestRunStatus.PENDING.value,
+                parameters=params,
+            )
+        )
+    return EntrySheet(
+        sample_id=sample.id,
+        barcode=sample.barcode,
+        section=sample.section,
+        status=sample.status.value,
+        is_stat=sample.is_stat,
+        lab_no=request.lab_no,
+        clinical_details=request.clinical_details,
+        received_at=sample.received_at,
+        due_at=sample.due_at,
+        patient=SheetPatient(
+            name=patient.name,
+            sex=patient.sex,
+            date_of_birth=patient.date_of_birth,
+            dob_estimated=patient.dob_estimated,
+            age_days=patient.age_days,
+            age_years=patient.age_years,
+        ),
+        tests=out,
+        can_edit=sample.status in ENTRY_STATUSES,
+    )
+
+
+def _float(value: Decimal | None) -> float | None:
+    return float(value) if value is not None else None
+
+
+def _invalid(message: str, parameter_id: UUID) -> AppError:
+    return AppError(422, "invalid_value", message, f"value:{parameter_id}")
+
+
+def _parse(param: EntryParameter, raw: str) -> tuple[Decimal | None, str | None]:
+    """A typed value, checked against what the parameter takes."""
+    text = raw.strip()
+    if param.value_type == "numeric":
+        try:
+            number = Decimal(text.replace(",", ""))
+        except InvalidOperation as error:
+            raise _invalid(f"{param.name}: enter a number.", param.id) from error
+        if not number.is_finite() or abs(number) >= LARGEST:
+            raise _invalid(f"{param.name}: that number is out of range.", param.id)
+        return clinical.rounded(number, param.decimals), None
+    if param.value_type == "choice":
+        if text not in (param.choices or []):
+            raise _invalid(f"{param.name}: choose one of the listed answers.", param.id)
+        return None, text
+    if not text:
+        raise _invalid(f"{param.name}: enter a value.", param.id)
+    return None, text
+
+
+def _row(
+    claims: AccessClaims,
+    run: TestRun,
+    param: EntryParameter,
+    patient: _Patient,
+    number: Decimal | None,
+    text: str | None,
+    *,
+    calculated: bool,
+) -> Result:
+    """A new version, with the range it was judged against copied in."""
+    applies = (
+        clinical.pick_range(_ranges(param), patient.sex, patient.age_days)
+        if number is not None
+        else None
+    )
+    found = clinical.flag(number, applies) if number is not None else None
+    return Result(
+        id=uuid7(),
+        lab_id=claims.lab_id,
+        test_run_id=run.id,
+        parameter_id=param.id,
+        version=run.current_version,
+        parameter_code=param.code,
+        parameter_name=param.name,
+        value_numeric=number,
+        value_text=text,
+        unit=param.unit,
+        ref_low=applies.low if applies else None,
+        ref_high=applies.high if applies else None,
+        crit_low=applies.critical_low if applies else None,
+        crit_high=applies.critical_high if applies else None,
+        range_note=clinical.NO_RANGE_NOTE if number is not None and applies is None else None,
+        flag=ResultFlag(found.value) if found else None,
+        is_calculated=calculated,
+        is_current=True,
+        entered_by=claims.user_id,
+    )
+
+
+async def save(
+    claims: AccessClaims,
+    sample_id: UUID,
+    body: SaveResultsRequest,
+    key: str | None,
+    client: "ClientInfo",
+) -> EntrySheet | dict[str, Any]:
+    async def action() -> EntrySheet:
+        sample, _, patient, tests, runs, current = await _load(
+            session, claims, sample_id, lock=True
+        )
+        if sample.status not in ENTRY_STATUSES:
+            raise AppError(409, "wrong_step", _why_closed(sample.status))
+        by_id = {t.id: t for t in tests}
+        changed: list[dict[str, Any]] = []
+        for entry in body.tests:
+            test = by_id.get(entry.test_id)
+            if test is None:
+                raise AppError(422, "not_on_sample", "That test isn't on this sample.")
+            params = {p.id: p for p in test.parameters}
+            typed: dict[UUID, tuple[Decimal | None, str | None]] = {}
+            for value in entry.values:
+                param = params.get(value.parameter_id)
+                if param is None or param.formula:
+                    continue  # unknown or calculated: never typed in
+                typed[param.id] = _parse(param, value.value)
+
+            run = runs.get(test.id)
+            if run is None:
+                run = TestRun(
+                    id=uuid7(), lab_id=claims.lab_id, sample_id=sample.id, test_id=test.id
+                )
+                run.current_version = 0
+                run.status = TestRunStatus.PENDING
+                await repository.add(session, [run])
+                runs[test.id] = run
+
+            # What changes in this save: typed values that differ from the current ones.
+            new_rows: list[Result] = []
+            retired: list[UUID] = []
+            next_version = run.current_version + 1
+            run.current_version = next_version
+            for param_id, (number, text) in typed.items():
+                old = current.get(param_id)
+                if old is not None and old.value_numeric == number and old.value_text == text:
+                    continue
+                row = _row(claims, run, params[param_id], patient, number, text, calculated=False)
+                new_rows.append(row)
+                if old is not None:
+                    retired.append(old.id)
+
+            # Calculated values from the values as they now stand.
+            standing = {**current, **{r.parameter_id: r for r in new_rows}}
+            inputs = _numeric_inputs(standing, test)
+            for param in test.parameters:
+                if not param.formula:
+                    continue
+                worked = clinical.calculate(param.formula, inputs, patient.sex, patient.age_years)
+                old = current.get(param.id)
+                number = clinical.rounded(worked.value, param.decimals) if worked.value else None
+                if number is None:
+                    if old is not None:
+                        retired.append(old.id)  # its inputs changed: no stale value stays
+                    continue
+                if old is not None and old.value_numeric == number:
+                    continue
+                new_rows.append(_row(claims, run, param, patient, number, None, calculated=True))
+                if old is not None:
+                    retired.append(old.id)
+
+            if not new_rows and not retired:
+                run.current_version = next_version - 1  # nothing new: no empty version
+                continue
+            await repository.retire(session, retired)
+            await repository.add(session, list(new_rows))
+            for r in new_rows:
+                current[r.parameter_id] = r
+            # A calculated value retired without a successor is simply gone from "current".
+            current = {k: v for k, v in current.items() if v.id not in retired}
+
+            typed_params = [p for p in test.parameters if not p.formula]
+            if all(p.id in current for p in typed_params):
+                run.status = TestRunStatus.ENTERED
+                run.entered_at = datetime.now(UTC)
+                run.entered_by = claims.user_id
+            await session.flush()
+            changed.append(
+                {
+                    "test": test.code,
+                    "version": run.current_version,
+                    "values": {
+                        r.parameter_code: {
+                            "value": str(r.value_numeric)
+                            if r.value_numeric is not None
+                            else r.value_text,
+                            "flag": r.flag.value if r.flag else None,
+                        }
+                        for r in new_rows
+                    },
+                }
+            )
+
+        if changed:
+            complete = all(
+                runs.get(t.id) is not None and runs[t.id].status is TestRunStatus.ENTERED
+                for t in tests
+            )
+            await samples.mark_results(session, claims, client, sample.id, complete=complete)
+            criticals = [
+                f"{c['test']}.{code}"
+                for c in changed
+                for code, v in c["values"].items()
+                if v["flag"] in ("CH", "CL")
+            ]
+            await audit.record(
+                session,
+                lab_id=claims.lab_id,
+                actor_type=ActorType.USER,
+                actor_id=claims.user_id,
+                action="result.entered",
+                entity="sample",
+                entity_id=sample.id,
+                after={"barcode": sample.barcode, "tests": changed, "criticals": criticals},
+                ip=client.ip,
+            )
+        loaded = await _load(session, claims, sample_id, lock=False)
+        return _sheet(*loaded)
+
+    fingerprint = request_hash(["results", str(sample_id), body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        result = await idempotency.run_once(session, claims, key, fingerprint, action)
+    out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
+    await samples.announce(claims, out.section, out.sample_id, "sample.results")
+    return result
