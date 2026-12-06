@@ -9,7 +9,9 @@ on a laptop without it.
 
 import asyncio
 import os
+import re
 import sys
+import zlib
 from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
@@ -319,4 +321,19 @@ def test_a_real_pdf_is_made(
     document = (Path(get_settings().storage_dir) / key).read_bytes()
     assert document.startswith(b"%PDF")
     assert size == len(document) > 5_000
-    assert b"/Font" in document  # our fonts embedded
+    # Our own fonts are embedded, not the fallback (the body once printed in DejaVu
+    # because of a font-name clash). PDF objects are compressed, so unpack them first.
+    unpacked = document + b"".join(
+        _inflate(chunk) for chunk in re.findall(rb"stream\r?\n(.*?)endstream", document, re.S)
+    )
+    fonts = set(re.findall(rb"/(?:FontName|BaseFont) */[A-Z]{6}\+([A-Za-z-]+)", unpacked))
+    assert {b"Atkinson-Hyperlegible-Next", b"Atkinson-Hyperlegible-Mono"} <= fonts
+    assert b"Instrument-Serif" in fonts
+    assert not any(name.startswith(b"DejaVu") for name in fonts)
+
+
+def _inflate(chunk: bytes) -> bytes:
+    try:
+        return zlib.decompress(chunk)
+    except zlib.error:
+        return b""
