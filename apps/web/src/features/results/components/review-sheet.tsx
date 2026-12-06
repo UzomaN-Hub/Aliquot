@@ -16,6 +16,8 @@ import { sectionLabels } from "@/lib/format/labels";
 import { formatAge, labToday } from "@/lib/format/patients";
 import { useSessionStore } from "@/stores/session";
 
+import { ReportsPanel } from "@/features/delivery/components/reports-panel";
+
 import { rangeText } from "../clinical";
 import { useSendBack, useSheet, useVerify } from "../queries";
 import type { Sheet } from "../schemas";
@@ -106,7 +108,10 @@ export function ReviewSheet({ sampleId }: { sampleId: string }) {
 
       {data.amended && (
         <Banner severity="warning">
-          Amended after release. Changed values show what they replaced and why.
+          Amended after release
+          {data.amended_by && ` by ${data.amended_by}`}
+          {data.amended_at && `, ${formatDateTime(data.amended_at, timezone)}`}. Changed values show
+          what they replaced and why.
         </Banner>
       )}
       {data.status === "released" && (
@@ -223,6 +228,9 @@ export function ReviewSheet({ sampleId }: { sampleId: string }) {
           ))}
         </div>
       )}
+      {data.status === "released" && (
+        <ReportsPanel lab={lab} sampleId={data.sample_id} timezone={timezone} />
+      )}
       {data.can_amend && (
         <div className="border-t border-hairline pt-6">
           <Button variant="link" asChild>
@@ -242,8 +250,8 @@ export function ReviewSheet({ sampleId }: { sampleId: string }) {
           </Button>
           <SendBack lab={lab} sheet={data} />
           <p className="text-caption text-ink-muted">
-            Releasing records you as the verifier. The report and messages to the patient and doctor
-            come in a later stage.
+            Releasing records you as the verifier and makes the PDF report. Messages to the patient
+            and doctor come in a later stage.
           </p>
         </div>
       )}

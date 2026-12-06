@@ -9,13 +9,14 @@ from collections.abc import Mapping
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.delivery import service as delivery
 from app.modules.outbox.service import Event, Handler
 
-# Released and amended results get their PDF (Stage 9) and messages (Stage 10) here.
-# Until those land the events are simply marked done.
+# Released and amended results get their PDF here (decision 041); patient and doctor
+# messages join in Stage 10.
 HANDLERS: Mapping[str, tuple[Handler, ...]] = {
-    "results.released": (),
-    "results.amended": (),
+    "results.released": (delivery.make_report,),
+    "results.amended": (delivery.make_report,),
 }
 
 

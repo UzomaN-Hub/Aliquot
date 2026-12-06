@@ -89,6 +89,8 @@ class EntrySheet(BaseModel):
     verified_by: str | None
     released_at: datetime | None
     sent_back: str | None = Field(description="The Chief Scientist's note, if sent back.")
+    amended_by: str | None = Field(default=None, description="Who made the latest amendment.")
+    amended_at: datetime | None = None
 
 
 class SendBackRequest(BaseModel):

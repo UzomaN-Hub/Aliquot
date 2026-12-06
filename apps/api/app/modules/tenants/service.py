@@ -295,3 +295,31 @@ async def lab_timezone(session: AsyncSession, lab_id: UUID) -> ZoneInfo:
     if lab is None:
         raise lab_not_found()
     return ZoneInfo(lab.timezone)
+
+
+@dataclass(frozen=True)
+class Letterhead:
+    """What a lab's reports carry at the top (decision 041)."""
+
+    name: str
+    legal_name: str | None
+    address: str | None
+    phone: str | None
+    email: str | None
+    logo_key: str | None
+    timezone: ZoneInfo
+
+
+async def letterhead(session: AsyncSession, lab_id: UUID) -> Letterhead:
+    lab = await repository.get_lab(session, lab_id)
+    if lab is None:
+        raise lab_not_found()
+    return Letterhead(
+        name=lab.name,
+        legal_name=lab.legal_name,
+        address=lab.address,
+        phone=lab.phone,
+        email=lab.email,
+        logo_key=lab.logo_key,
+        timezone=ZoneInfo(lab.timezone),
+    )

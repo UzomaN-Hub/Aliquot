@@ -18,10 +18,20 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --locked --no-dev --no-install-project
 
+# System libraries for WeasyPrint, which makes the PDF reports (decision 041): Pango
+# lays out text, HarfBuzz shapes it, DejaVu is the fallback font for any character
+# our own fonts (shipped in app/modules/delivery/fonts) lack.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+
 # 2) Application code.
 COPY app ./app
 
 ENV PATH="/app/.venv/bin:$PATH"
+# Fontconfig (used by the PDF engine) keeps a font cache; the app user has no home.
+ENV XDG_CACHE_HOME=/tmp/.cache
 
 # Never run as root inside the container.
 RUN useradd --system --no-create-home --uid 10001 appuser

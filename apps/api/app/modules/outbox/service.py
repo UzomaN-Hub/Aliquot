@@ -146,3 +146,9 @@ async def _record_failure(event_id: UUID, lab_id: UUID, error: Exception) -> str
             return "failed"
         row.available_at = now + timedelta(seconds=_BACKOFF_SECONDS * 4 ** (row.attempts - 1))
         return "retry"
+
+
+async def sample_jobs(session: AsyncSession, sample_id: UUID) -> tuple[bool, bool]:
+    """For a sample's screens, inside the caller's lab transaction: is work still
+    waiting for it, and did any of it fail for good?"""
+    return await repository.sample_jobs(session, str(sample_id))

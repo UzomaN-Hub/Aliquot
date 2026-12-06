@@ -90,6 +90,7 @@ All decisions live in `docs/`. Read the ones relevant to the task before writing
 | API first time | `uv sync`, then copy `.env.example` to `.env` (from `apps/api`) |
 | Run API | `uv run fastapi dev` (from `apps/api`) → http://localhost:8000/health |
 | Run worker | `uv run celery -A app.workers worker --pool=solo -l info` (from `apps/api`; Windows dev; needs Redis) |
+| Preview a report PDF | `docker build -t aliquot-api .` then `docker run --rm -v ${PWD}/.storage:/out aliquot-api python -m app.scripts.report_preview /out/preview.pdf` (from `apps/api`; add `--amended` for the amended version; opens from `apps/api/.storage`) |
 | Run Beat (outbox sweep every 30 s) | `uv run celery -A app.workers beat -l info` (from `apps/api`, a second terminal) |
 | Web first time | `pnpm install`, then copy `.env.example` to `.env.local` (from `apps/web`) |
 | Run web | `pnpm dev` (from `apps/web`) → http://localhost:3000, `/api/v1/*` proxied to the API |

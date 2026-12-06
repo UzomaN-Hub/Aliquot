@@ -8,6 +8,7 @@ don't need a database never touch one. Factories live in app/testing.py.
 import asyncio
 import os
 import sys
+import tempfile
 from collections.abc import Iterator
 from typing import Any
 
@@ -39,6 +40,9 @@ os.environ.update(
         "TOTP_ENCRYPTION_KEY": "mb6PcIuROO_Su8c0V4l5kFex_g3-6AhGVXsnVWUOIMM=",
         "MIGRATION_DATABASE_URL": _OWNER_URL.render_as_string(hide_password=False),
         "JWT_SECRET": "test-secret-that-is-long-enough-0123456789",
+        # Reports land in a throwaway folder, never the dev one (decision 041).
+        "STORAGE_BACKEND": "local",
+        "STORAGE_DIR": tempfile.mkdtemp(prefix="aliquot-test-storage-"),
     }
 )
 
@@ -46,7 +50,7 @@ from app.main import app  # noqa: E402  # must import after the settings above
 from app.scripts.dev_db import migrate, set_app_role_password  # noqa: E402
 
 _TABLES = (
-    "audit_log, outbox, auth_tokens, results, test_runs, sample_events, sample_tests, "
+    "audit_log, outbox, reports_pdf, auth_tokens, results, test_runs, sample_events, sample_tests, "
     "samples, request_items, requests, lab_no_counters, doctors, patients, "
     "reference_ranges, parameters, tests, specimen_types, idempotency_keys, "
     "recovery_codes, sessions, user_sections, user_roles, users, lab_sections, labs, "

@@ -7,6 +7,7 @@ service, never another module's models (CLAUDE.md "Architecture").
 from app.modules.audit import models as audit_models
 from app.modules.auth import models as auth_models
 from app.modules.catalogue import models as catalogue_models
+from app.modules.delivery import models as delivery_models
 from app.modules.idempotency import models as idempotency_models
 from app.modules.outbox import models as outbox_models
 from app.modules.patients import models as patients_models
@@ -21,6 +22,7 @@ __all__ = [
     "audit_models",
     "auth_models",
     "catalogue_models",
+    "delivery_models",
     "idempotency_models",
     "outbox_models",
     "patients_models",
