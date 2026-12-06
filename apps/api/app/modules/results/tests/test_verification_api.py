@@ -127,6 +127,10 @@ def test_the_chief_verifies_and_releases_and_is_recorded(
     audit = db.execute(text("SELECT after FROM audit_log WHERE action = 'result.released'")).one()
     assert audit.after["criticals"] == ["K"]
     assert _queue(client, chief).json()["items"] == []
+    # The report and messages follow through the outbox (decision 040): ids only.
+    event = db.execute(text("SELECT event_type, payload, processed_at FROM outbox")).one()
+    assert (event.event_type, event.payload) == ("results.released", {"sample_id": sample_id})
+    assert event.processed_at is None
 
     # Released results can't be changed by entry: that's an amendment (with a reason).
     sheet = client.get(f"/v1/results/sample/{sample_id}", headers=people["chem"]).json()
@@ -307,6 +311,11 @@ def test_an_amendment_is_a_new_version_with_its_reason_and_what_it_replaced(
     audit = db.execute(text("SELECT after FROM audit_log WHERE action = 'result.amended'")).one()
     assert audit.after["reason"].startswith("Wrong tube")
     assert audit.after["tests"][0]["replaced"]["K"] == "6.5000"
+    events = db.execute(text("SELECT event_type, payload FROM outbox ORDER BY created_at")).all()
+    assert [(e.event_type, e.payload) for e in events] == [
+        ("results.released", {"sample_id": sample_id}),
+        ("results.amended", {"sample_id": sample_id}),
+    ]
 
 
 def test_amending_needs_a_reason_a_change_and_a_chief(

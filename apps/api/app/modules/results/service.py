@@ -24,6 +24,7 @@ from app.modules.catalogue import service as catalogue
 from app.modules.catalogue.service import EntryParameter, EntryTest
 from app.modules.idempotency import service as idempotency
 from app.modules.idempotency.service import request_hash
+from app.modules.outbox import service as outbox
 from app.modules.patients import service as patients
 from app.modules.requests import service as requests
 from app.modules.results import clinical, repository
@@ -585,6 +586,8 @@ async def verify(
             },
             ip=client.ip,
         )
+        # The report and messages follow from here, after commit (decision 040).
+        await outbox.emit(session, claims.lab_id, "results.released", {"sample_id": str(sample.id)})
         return await _full_sheet(session, claims, sample_id)
 
     async with lab_transaction(claims.lab_id) as session:
@@ -592,6 +595,7 @@ async def verify(
             session, claims, key, request_hash(["verify", str(sample_id)]), action
         )
     out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
+    await outbox.nudge()
     await samples.announce(claims, out.section, out.sample_id, "sample.released")
     return result
 
@@ -670,11 +674,14 @@ async def amend(
             after={"barcode": sample.barcode, "reason": reason, "tests": changed},
             ip=client.ip,
         )
+        # A new "Amended" report and the notices follow from here (decision 040).
+        await outbox.emit(session, claims.lab_id, "results.amended", {"sample_id": str(sample.id)})
         return await _full_sheet(session, claims, sample_id)
 
     fingerprint = request_hash(["amend", str(sample_id), body.model_dump(mode="json")])
     async with lab_transaction(claims.lab_id) as session:
         result = await idempotency.run_once(session, claims, key, fingerprint, action)
     out = result if isinstance(result, EntrySheet) else EntrySheet.model_validate(result)
+    await outbox.nudge()
     await samples.announce(claims, out.section, out.sample_id, "sample.amended")
     return result

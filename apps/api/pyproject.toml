@@ -6,6 +6,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.20.1",
     "argon2-cffi>=25.1.0",
+    "celery[redis]>=5.7.0",
     "cryptography>=50.0.2",
     "fastapi[standard-no-fastapi-cloud-cli]>=0.165.0",
     "psycopg[binary]>=3.3.9",
@@ -57,6 +58,16 @@ plugins = ["pydantic.mypy"]
 module = ["barcode", "barcode.*"]
 ignore_missing_imports = true
 
+# Celery and kombu ship without type hints; only app/core/jobs.py and app/workers use them.
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
+
+# kombu (Celery's messaging layer) has partial hints that break strict mode; read as untyped.
+[[tool.mypy.overrides]]
+module = ["kombu", "kombu.*"]
+follow_imports = "skip"
+
 # ── pytest ───────────────────────────────────────────────────
 [tool.pytest.ini_options]
 testpaths = ["app"]
@@ -98,6 +109,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -126,6 +139,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -154,6 +169,8 @@ forbidden_modules = [
     "app.modules.auth.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -184,6 +201,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -212,6 +231,38 @@ forbidden_modules = [
     "app.modules.auth.models",
     "app.modules.catalogue.repository",
     "app.modules.catalogue.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
+    "app.modules.patients.repository",
+    "app.modules.patients.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
+    "app.modules.results.repository",
+    "app.modules.results.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "outbox uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.outbox"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.catalogue.repository",
+    "app.modules.catalogue.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -242,6 +293,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.platform.repository",
     "app.modules.platform.models",
     "app.modules.requests.repository",
@@ -270,6 +323,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.requests.repository",
@@ -298,6 +353,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -328,6 +385,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -356,6 +415,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -384,6 +445,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -412,6 +475,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -440,6 +505,8 @@ forbidden_modules = [
     "app.modules.catalogue.models",
     "app.modules.idempotency.repository",
     "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
     "app.modules.patients.repository",
     "app.modules.patients.models",
     "app.modules.platform.repository",
@@ -456,8 +523,40 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "the worker uses modules only through their services"
+type = "forbidden"
+source_modules = ["app.workers"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.catalogue.repository",
+    "app.modules.catalogue.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
+    "app.modules.patients.repository",
+    "app.modules.patients.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
+    "app.modules.results.repository",
+    "app.modules.results.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "core never depends on a module"
 type = "forbidden"
 source_modules = ["app.core"]
-forbidden_modules = ["app.modules"]
+forbidden_modules = ["app.modules", "app.workers"]
 allow_indirect_imports = true
