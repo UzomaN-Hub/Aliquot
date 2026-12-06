@@ -156,3 +156,47 @@ describe("ReviewSheet (decision 038)", () => {
     expect(screen.queryByRole("button", { name: "Verify and release" })).toBeNull();
   });
 });
+
+describe("ReviewSheet after an amendment (decision 039)", () => {
+  it("shows the new value, what it replaced and why, and the Amend link", async () => {
+    const amendedSheet = {
+      ...sheet,
+      status: "released",
+      can_verify: false,
+      can_amend: true,
+      amended: true,
+      verified_by: "Tunde Bakare",
+      released_at: "2026-12-05T10:00:00Z",
+      tests: [
+        {
+          ...sheet.tests[0]!,
+          status: "amended",
+          parameters: [
+            {
+              ...potassium,
+              current: {
+                value: "4.3",
+                flag: "N",
+                version: 2,
+                entered_at: "2026-12-05T11:00:00Z",
+                amend_reason: "Wrong tube entered",
+                was: "6.5",
+              },
+            },
+          ],
+        },
+      ],
+    };
+    fetchMock.mockImplementation(async () => json(200, amendedSheet));
+    setup();
+    const row = (await screen.findByText("Potassium")).closest("tr")!;
+    expect(row).toHaveTextContent("4.3");
+    expect(row).toHaveTextContent("was 6.5");
+    expect(screen.getByText("Reason for amendment: Wrong tube entered")).toBeInTheDocument();
+    expect(screen.getByText(/Amended after release/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Amend results" })).toHaveAttribute(
+      "href",
+      `/l/tavnit/samples/${sheet.sample_id}/amend`,
+    );
+  });
+});

@@ -190,12 +190,8 @@ def test_a_correction_is_a_new_version_and_the_old_value_stays(
 
     fixed = _save(client, chem, sample_id, sheet, {"K": "4.3"}).json()
 
-    assert _params(fixed)["K"]["current"] == {
-        "value": "4.3",
-        "flag": "N",
-        "version": 2,
-        "entered_at": _params(fixed)["K"]["current"]["entered_at"],
-    }
+    k = _params(fixed)["K"]["current"]
+    assert (k["value"], k["flag"], k["version"], k["was"]) == ("4.3", "N", 2, "6.5")
     history = db.execute(
         text(
             "SELECT value_numeric, flag, is_current FROM results "

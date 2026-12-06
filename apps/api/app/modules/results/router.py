@@ -8,7 +8,12 @@ from fastapi import APIRouter, Request
 from app.modules.auth.dependencies import BenchOnly, ChiefOnly, client_info
 from app.modules.idempotency.dependencies import IdempotencyKey
 from app.modules.results import service
-from app.modules.results.schemas import EntrySheet, SaveResultsRequest, SendBackRequest
+from app.modules.results.schemas import (
+    AmendRequest,
+    EntrySheet,
+    SaveResultsRequest,
+    SendBackRequest,
+)
 
 router = APIRouter(prefix="/v1/results", tags=["results"])
 
@@ -45,3 +50,14 @@ async def send_back(
     key: IdempotencyKey,
 ) -> EntrySheet | dict[str, Any]:
     return await service.send_back(claims, sample_id, body, key, client_info(request))
+
+
+@router.post("/sample/{sample_id}/amend", summary="Amend released results, with a reason")
+async def amend(
+    sample_id: UUID,
+    body: AmendRequest,
+    request: Request,
+    claims: ChiefOnly,
+    key: IdempotencyKey,
+) -> EntrySheet | dict[str, Any]:
+    return await service.amend(claims, sample_id, body, key, client_info(request))

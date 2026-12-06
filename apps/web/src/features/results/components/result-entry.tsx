@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/choice";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { Flag, type ResultFlag } from "@/components/ui/flag";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
@@ -17,7 +17,7 @@ import { formatAge, labToday } from "@/lib/format/patients";
 import { useSessionStore } from "@/stores/session";
 
 import { calculate, flagFor, parseNumber, rangeText, roundHalfUp } from "../clinical";
-import { useSaveResults, useSheet } from "../queries";
+import { useAmend, useSaveResults, useSheet } from "../queries";
 import type { Sheet, SheetParameter } from "../schemas";
 
 /**
@@ -27,7 +27,9 @@ import type { Sheet, SheetParameter } from "../schemas";
  * Calculated rows fill themselves. On save the server rounds, flags and calculates
  * again; what it returns is what's stored, and the page shows exactly that.
  */
-export function ResultEntry({ sampleId }: { sampleId: string }) {
+export type EntryMode = "enter" | "amend";
+
+export function ResultEntry({ sampleId, mode = "enter" }: { sampleId: string; mode?: EntryMode }) {
   const session = useSessionStore((state) => state.session);
   const lab = session?.lab.slug ?? "";
   const timezone = session?.lab.timezone ?? "Africa/Lagos";
@@ -35,11 +37,19 @@ export function ResultEntry({ sampleId }: { sampleId: string }) {
   // Kept here: the form below starts afresh from the stored values after each save.
   const [saved, setSaved] = useState<string | null>(null);
 
-  const back = (
-    <Link href={`/l/${lab}/worklist`} className="text-body text-ink-muted hover:text-ink">
-      ← Worklist
-    </Link>
-  );
+  const back =
+    mode === "amend" ? (
+      <Link
+        href={`/l/${lab}/samples/${sampleId}/review`}
+        className="text-body text-ink-muted hover:text-ink"
+      >
+        ← Review
+      </Link>
+    ) : (
+      <Link href={`/l/${lab}/worklist`} className="text-body text-ink-muted hover:text-ink">
+        ← Worklist
+      </Link>
+    );
 
   if (sheet.isPending) {
     return (
@@ -79,6 +89,7 @@ export function ResultEntry({ sampleId }: { sampleId: string }) {
     <EntryForm
       key={version}
       lab={lab}
+      mode={mode}
       sheet={sheet.data}
       timezone={timezone}
       back={back}
@@ -92,6 +103,7 @@ type Typed = Record<string, string>; // parameter id → text in the box
 
 function EntryForm({
   lab,
+  mode,
   sheet,
   timezone,
   back,
@@ -99,13 +111,19 @@ function EntryForm({
   setSaved,
 }: {
   lab: string;
+  mode: EntryMode;
   sheet: Sheet;
   timezone: string;
   back: React.ReactNode;
   saved: string | null;
   setSaved: (message: string | null) => void;
 }) {
-  const save = useSaveResults(lab, sheet.sample_id);
+  const enter = useSaveResults(lab, sheet.sample_id);
+  const amend = useAmend(lab, sheet.sample_id);
+  const save = mode === "amend" ? amend : enter;
+  // Entry while on the bench; amendment only after release (decision 039).
+  const editable = mode === "amend" ? sheet.can_amend : sheet.can_edit;
+  const [reason, setReason] = useState("");
   const [typed, setTyped] = useState<Typed>(() =>
     Object.fromEntries(
       sheet.tests.flatMap((t) =>
@@ -138,8 +156,22 @@ function EntryForm({
       setError({ message: "Type at least one result first." });
       return;
     }
+    if (mode === "amend") {
+      if (reason.trim().length < 3) {
+        setError({ field: "reason", message: "Say why the result is amended." });
+        return;
+      }
+      try {
+        await amend.mutateAsync({ ...body, reason: reason.trim() });
+        setSaved("Amended. The old values are kept, and the report will show it as amended.");
+      } catch (failure) {
+        const apiError = toApiError(failure);
+        setError({ field: apiError.field ?? undefined, message: apiError.message });
+      }
+      return;
+    }
     try {
-      const after = await save.mutateAsync(body);
+      const after = await enter.mutateAsync(body);
       const missing = after.tests.reduce(
         (count, t) => count + t.parameters.filter((p) => !p.formula && !p.current).length,
         0,
@@ -185,13 +217,26 @@ function EntryForm({
         )}
       </div>
 
-      {!sheet.can_edit && (
+      {mode === "amend" && editable && !saved && (
+        <Banner severity="warning">
+          Amending released results. Change only what was wrong; every change keeps the old value
+          and your reason.
+        </Banner>
+      )}
+      {mode === "amend" && !editable && (
+        <Banner severity="info">
+          Only released results can be amended, by the section&apos;s Chief Scientist.
+        </Banner>
+      )}
+      {mode === "enter" && !sheet.can_edit && (
         <Banner severity="info">
           {sheet.status === "received" ||
           sheet.status === "in_progress" ||
           sheet.status === "resulted"
             ? "Results can't be changed here."
-            : "Results can be entered once this sample is received at reception."}
+            : sheet.status === "released"
+              ? "These results are released. Changes go through an amendment."
+              : "Results can be entered once this sample is received at reception."}
         </Banner>
       )}
       {sheet.sent_back && !saved && (
@@ -253,7 +298,7 @@ function EntryForm({
                       numbers={numbers}
                       sex={patient.sex}
                       ageYears={patient.age_years}
-                      disabled={!sheet.can_edit || save.isPending}
+                      disabled={!editable || save.isPending}
                       fieldError={error?.field === `value:${p.id}` ? error.message : null}
                       register={(element) => {
                         if (position >= 0) inputs.current[position] = element;
@@ -269,10 +314,20 @@ function EntryForm({
         );
       })}
 
-      {sheet.can_edit && (
+      {editable && mode === "amend" && (
+        <Field
+          label="Reason for the amendment"
+          hint="Kept with each changed value and shown on the report."
+          error={error?.field === "reason" ? error.message : undefined}
+          className="max-w-2xl"
+        >
+          <Textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} />
+        </Field>
+      )}
+      {editable && (
         <div className="flex items-center gap-6 border-t border-hairline pt-6">
           <Button type="submit" size="lg" pending={save.isPending} pendingLabel="Saving…">
-            Save results
+            {mode === "amend" ? "Save amendment" : "Save results"}
           </Button>
           <p className="text-caption text-ink-muted">
             Flags show as you type. The server checks every value again when you save.

@@ -104,6 +104,11 @@ export function ReviewSheet({ sampleId }: { sampleId: string }) {
         )}
       </div>
 
+      {data.amended && (
+        <Banner severity="warning">
+          Amended after release. Changed values show what they replaced and why.
+        </Banner>
+      )}
       {data.status === "released" && (
         <Banner severity="success">
           {done ?? "Released."}
@@ -173,6 +178,14 @@ export function ReviewSheet({ sampleId }: { sampleId: string }) {
                     }
                   >
                     {p.current?.value ?? "—"}
+                    {p.current?.was && (
+                      <span
+                        className="ml-2 font-sans text-caption font-normal text-ink-muted"
+                        title={p.current.amend_reason ?? undefined}
+                      >
+                        was {p.current.was}
+                      </span>
+                    )}
                   </td>
                   <td className="truncate pr-4 text-ink-secondary">{p.unit ?? ""}</td>
                   <td className="pr-4">{p.current?.flag && <Flag flag={p.current.flag} />}</td>
@@ -195,6 +208,28 @@ export function ReviewSheet({ sampleId }: { sampleId: string }) {
         </section>
       ))}
 
+      {data.tests.some((t) => t.parameters.some((p) => p.current?.amend_reason)) && (
+        <div className="flex flex-col gap-1 text-body text-ink-secondary">
+          {[
+            ...new Set(
+              data.tests.flatMap((t) =>
+                t.parameters.flatMap((p) =>
+                  p.current?.amend_reason ? [p.current.amend_reason] : [],
+                ),
+              ),
+            ),
+          ].map((why) => (
+            <p key={why}>Reason for amendment: {why}</p>
+          ))}
+        </div>
+      )}
+      {data.can_amend && (
+        <div className="border-t border-hairline pt-6">
+          <Button variant="link" asChild>
+            <Link href={`/l/${lab}/samples/${data.sample_id}/amend`}>Amend results</Link>
+          </Button>
+        </div>
+      )}
       {data.can_verify && (
         <div className="flex flex-wrap items-center gap-8 border-t border-hairline pt-6">
           <Button

@@ -199,3 +199,79 @@ describe("ResultEntry (decision 037)", () => {
     expect(within(row).queryByText(/High|Critical/)).toBeNull();
   });
 });
+
+describe("Amend (decision 039)", () => {
+  function released() {
+    const sheetReleased = structuredClone(sheet);
+    sheetReleased.status = "released";
+    sheetReleased.can_edit = false;
+    (sheetReleased as Record<string, unknown>).can_amend = true;
+    sheetReleased.tests[0]!.parameters[1]!.current = {
+      value: "6.5",
+      flag: "CH",
+      version: 1,
+      entered_at: "2026-12-05T09:10:00Z",
+    } as never;
+    return sheetReleased;
+  }
+
+  function setupAmend() {
+    useSessionStore.setState({
+      session: {
+        accessToken: "token",
+        expiresAt: Date.now() + 10 * 60_000,
+        user: {
+          id: "u1",
+          fullName: "Tunde Bakare",
+          email: "t@x.example",
+          roles: ["chief_scientist"],
+          sections: ["chem_path"],
+        },
+        lab: { name: "Tavnit Labs", slug: "tavnit", timezone: "Africa/Lagos" },
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <ResultEntry sampleId={sheet.sample_id} mode="amend" />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("needs a reason, then sends the changed values with it", async () => {
+    const before = released();
+    fetchMock.mockImplementation(async (input, init) =>
+      init?.method === "POST" && String(input).endsWith("/amend")
+        ? json(200, { ...before, amended: true })
+        : json(200, before),
+    );
+    const user = userEvent.setup();
+    setupAmend();
+
+    const potassium = await screen.findByLabelText("Potassium result");
+    expect(potassium).toBeEnabled();
+    await user.clear(potassium);
+    await user.type(potassium, "4.3");
+    await user.click(screen.getByRole("button", { name: "Save amendment" }));
+    expect(screen.getByText("Say why the result is amended.")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Reason for the amendment"), "Wrong tube entered");
+    await user.click(screen.getByRole("button", { name: "Save amendment" }));
+
+    expect(await screen.findByText(/^Amended\. The old values are kept/)).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/amend"));
+    const body = JSON.parse(String(call?.[1]?.body));
+    expect(body.reason).toBe("Wrong tube entered");
+    expect(body.tests[0].values).toContainEqual({ parameter_id: id(2), value: "4.3" });
+  });
+
+  it("someone who can't amend sees it read-only", async () => {
+    const before = released();
+    (before as Record<string, unknown>).can_amend = false;
+    fetchMock.mockImplementation(async () => json(200, before));
+    setupAmend();
+    expect(await screen.findByText(/Only released results can be amended/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Potassium result")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save amendment" })).toBeNull();
+  });
+});

@@ -54,3 +54,11 @@ Both copies are tested against the same cases, so they can't quietly drift apart
 - A Chief Scientist reviews it beside the patient's **previous** values. Comparing a new potassium of 6.5 with last month's 3.9 catches swapped tubes and errors that a range check alone misses (a "delta check" done by eye).
 - **Verify and release** records who verified and when. **Send back** returns it to the bench with a note. Saving it again (changed or not) sends it back to the queue.
 - The previous value comes from one query with Postgres's `DISTINCT ON (parameter_id)`, ordered by release time newest first: "the first row for each parameter", i.e. the latest released value. In code: `.ext(distinct_on(Result.parameter_id))` in `results/repository.py`.
+
+## 8. Amending after release (decision 039)
+A released result may already be in a doctor's hands, so a correction must be **visible as a correction**:
+- only the section's Chief Scientist amends, and a **reason** is required;
+- each changed value becomes a new version **with the reason on it**; the released value stays in the table;
+- the test is marked `amended`, and the review shows "was 6.5" beside the new value.
+
+Entry and amendment run through the same function (`_apply` in `results/service.py`), so rounding, flags and calculated values can never differ between "entered" and "amended".
