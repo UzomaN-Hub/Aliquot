@@ -272,21 +272,24 @@ def _report_not_found() -> AppError:
     return AppError(404, "report_not_found", "We couldn't find that report.")
 
 
-def _may_view(claims: AccessClaims, section: Section) -> None:
-    """ROLES.md "View results": the Manager sees all; scientists their sections;
-    Front Desk only the status (no report)."""
+def _may_view(claims: AccessClaims, sample: samples.EntrySample) -> None:
+    """ROLES.md: the Manager sees every report; scientists their sections' reports;
+    Front Desk prints released reports for patients who collect them in person
+    (decision 042), any section, but never results still on the bench."""
     if "manager" in claims.roles:
         return
     bench = {"lab_scientist", "chief_scientist"} & set(claims.roles)
-    if bench and section.value in claims.sections:
+    if bench and sample.section.value in claims.sections:
         return
-    raise AppError(403, "forbidden", "Reports are for the Manager and the section's scientists.")
+    if "front_desk" in claims.roles and sample.status is samples.SampleStatus.RELEASED:
+        return
+    raise AppError(403, "forbidden", "This report isn't available to your role.")
 
 
 async def reports_for_sample(claims: AccessClaims, sample_id: UUID) -> SampleReports:
     async with lab_transaction(claims.lab_id) as session:
         sample = await samples.for_report(session, sample_id)
-        _may_view(claims, sample.section)
+        _may_view(claims, sample)
         rows = await repository.for_sample(session, sample_id)
         waiting, failed = await outbox.sample_jobs(session, sample_id)
         return SampleReports(
@@ -314,7 +317,7 @@ async def open_report(claims: AccessClaims, report_id: UUID, client: "ClientInfo
         if report is None:
             raise _report_not_found()
         sample = await samples.for_report(session, report.sample_id)
-        _may_view(claims, sample.section)
+        _may_view(claims, sample)
         try:
             content = await storage.get(report.storage_key)
         except storage.StorageError as error:

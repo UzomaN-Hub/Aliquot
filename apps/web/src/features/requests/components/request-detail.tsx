@@ -212,6 +212,16 @@ function Containers({
                 </span>
               ) : c.status === "collected" && c.collected_at ? (
                 <span>Collected {formatDateTime(c.collected_at, timezone)}</span>
+              ) : c.status === "released" ? (
+                <span className="flex items-baseline gap-4">
+                  {statusLabels[c.status]}
+                  <Link
+                    href={`/l/${lab}/samples/${c.id}/report/latest?request=${request.id}`}
+                    className="text-body font-medium text-ink underline underline-offset-4 hover:text-ink-secondary"
+                  >
+                    Print report
+                  </Link>
+                </span>
               ) : (
                 <span className={c.status === "awaiting_collection" ? "text-ink-muted" : undefined}>
                   {statusLabels[c.status]}

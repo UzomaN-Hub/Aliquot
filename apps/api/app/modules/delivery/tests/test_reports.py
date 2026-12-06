@@ -73,7 +73,13 @@ def captured(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return pages
 
 
-def _released(client: TestClient, people: dict[str, dict[str, str]], potassium: str) -> str:
+def _released(
+    client: TestClient,
+    people: dict[str, dict[str, str]],
+    potassium: str,
+    *,
+    release: bool = True,
+) -> str:
     manager, desk = people["manager"], people["desk"]
     client.post("/v1/catalogue/defaults", headers=manager)
     tests = {t["code"]: t for t in client.get("/v1/catalogue/tests", headers=manager).json()}
@@ -118,8 +124,9 @@ def _released(client: TestClient, people: dict[str, dict[str, str]], potassium: 
         },
         headers=people["chem"],
     )
-    released = client.post(f"/v1/results/sample/{sample_id}/verify", headers=people["chief"])
-    assert released.status_code == 200, released.text
+    if release:
+        released = client.post(f"/v1/results/sample/{sample_id}/verify", headers=people["chief"])
+        assert released.status_code == 200, released.text
     return sample_id
 
 
@@ -230,20 +237,34 @@ def test_only_the_manager_and_the_sections_scientists_open_reports(
         "items"
     ][0]["id"]
 
-    for who in ("manager", "chief", "chem"):
+    for who in ("manager", "chief", "chem", "desk"):  # Front Desk prints (decision 042)
         opened = client.get(f"/v1/reports/{report_id}/pdf", headers=people[who])
         assert opened.status_code == 200, (who, opened.text)
         assert opened.headers["content-type"] == "application/pdf"
         assert opened.headers["cache-control"] == "no-store"
         assert opened.headers["content-disposition"].startswith('inline; filename="report-')
         assert opened.content.startswith(b"%PDF")
-    for who in ("desk", "haem_chief"):  # Front Desk sees status only; other sections nothing
-        assert client.get(f"/v1/reports/{report_id}/pdf", headers=people[who]).status_code == 403
-        listed = client.get(f"/v1/reports/sample/{sample_id}", headers=people[who])
-        assert listed.status_code == 403
+    # Another section's Chief Scientist sees nothing of it.
+    assert (
+        client.get(f"/v1/reports/{report_id}/pdf", headers=people["haem_chief"]).status_code == 403
+    )
+    listed = client.get(f"/v1/reports/sample/{sample_id}", headers=people["haem_chief"])
+    assert listed.status_code == 403
 
     audited = db.execute(text("SELECT count(*) FROM audit_log WHERE action = 'report.opened'"))
-    assert audited.scalar() == 3
+    assert audited.scalar() == 4
+
+
+def test_front_desk_never_sees_results_before_release(
+    client: TestClient,
+    db: Connection,
+    lab: UUID,
+    people: dict[str, dict[str, str]],
+    captured: list[str],
+) -> None:
+    sample_id = _released(client, people, potassium="4.2", release=False)  # awaiting verify
+    listed = client.get(f"/v1/reports/sample/{sample_id}", headers=people["desk"])
+    assert listed.status_code == 403
 
 
 def test_a_file_changed_in_storage_is_refused(
