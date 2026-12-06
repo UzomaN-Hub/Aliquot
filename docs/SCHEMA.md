@@ -84,7 +84,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 
 ## 10. Delivery
 - **result_links** — id, lab_id, sample_id or request_id, audience (`patient`/`doctor`), token_hash, expires_at, failed_attempts, locked_until, first_opened_at
-- **reports_pdf** — lab_id, sample_id, version, kind (`preliminary`/`final`/`amended`), r2_key, generated_at
+- **reports_pdf** — lab_id, sample_id, version *(1 on release, +1 per amendment; earlier versions kept)*, kind (`preliminary`/`final`/`amended`), storage_key, sha256 *(checked on every opening)*, size_bytes, source_event_id *(unique: one report per outbox event)*, generated_at. SELECT and INSERT only for the app (decision 041)
 - **outbox** — id, lab_id, event_type, payload (jsonb, ids only), created_at, available_at *(next pickup: lease or backoff)*, attempts, processed_at, failed_at, last_error *(class name, or our own safe message; never patient data)*. No UPDATE of what an event says and no DELETE for the app; workers find due events across labs only through `outbox_claim_due` (decision 040)
 - **messages** — lab_id, channel, recipient, template, status, provider_id, cost_kobo, sent_at
 

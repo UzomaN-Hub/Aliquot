@@ -74,12 +74,12 @@ class _Patient:
 
 
 async def _patient(
-    session: AsyncSession, claims: AccessClaims, patient_id: UUID, taken: datetime | None
+    session: AsyncSession, lab_id: UUID, patient_id: UUID, taken: datetime | None
 ) -> _Patient:
     """The patient's age on the day the sample was taken, in the lab's timezone: that
     is the age the reference range is chosen by."""
     person = await patients.patient_for_label(session, patient_id)
-    zone = await tenants.lab_timezone(session, claims.lab_id)
+    zone = await tenants.lab_timezone(session, lab_id)
     on = (taken or datetime.now(UTC)).astimezone(zone).date()
     dob = person.date_of_birth
     years = on.year - dob.year - ((on.month, on.day) < (dob.month, dob.day))
@@ -137,11 +137,25 @@ def _numeric_inputs(current: dict[UUID, Result], test: EntryTest) -> dict[str, D
 
 
 async def _load(
-    session: AsyncSession, claims: AccessClaims, sample_id: UUID, *, lock: bool
+    session: AsyncSession,
+    claims: AccessClaims | None,
+    sample_id: UUID,
+    *,
+    lock: bool,
+    lab_id: UUID | None = None,
 ) -> tuple[Any, Any, _Patient, list[EntryTest], dict[UUID, TestRun], dict[UUID, Result]]:
-    sample = await samples.for_entry(session, claims, sample_id, lock=lock)
+    """Everything about a sample's results. `claims` is the person asking (their
+    section is checked); None is the worker making the report for `lab_id`, inside
+    that lab's RLS."""
+    if claims is None:
+        if lab_id is None:
+            raise ValueError("A report needs the lab it belongs to")
+        sample = await samples.for_report(session, sample_id)
+    else:
+        lab_id = claims.lab_id
+        sample = await samples.for_entry(session, claims, sample_id, lock=lock)
     request = await requests.for_bench(session, sample.request_id)
-    patient = await _patient(session, claims, request.patient_id, sample.collected_at)
+    patient = await _patient(session, lab_id, request.patient_id, sample.collected_at)
     tests = await catalogue.entry_definitions(session, sample.test_ids)
     runs = {r.test_id: r for r in await repository.runs_for_sample(session, sample.id, lock=lock)}
     current = {
@@ -175,9 +189,11 @@ async def _extras(
         if sid != sample.id
     ]
     parameter_ids = [p.id for t in tests for p in t.parameters]
-    people = [r.entered_by for r in runs.values() if r.entered_by] + [
-        r.verified_by for r in runs.values() if r.verified_by
-    ]
+    people = (
+        [r.entered_by for r in runs.values() if r.entered_by]
+        + [r.verified_by for r in runs.values() if r.verified_by]
+        + [r.entered_by for r in current.values() if r.amend_reason]
+    )
     return _Extras(
         previous=await repository.previous(session, earlier, parameter_ids),
         names=await staff.names(session, people),
@@ -191,16 +207,28 @@ async def sheet(claims: AccessClaims, sample_id: UUID) -> EntrySheet:
         return await _full_sheet(session, claims, sample_id)
 
 
-async def _full_sheet(session: AsyncSession, claims: AccessClaims, sample_id: UUID) -> EntrySheet:
+async def _full_sheet(
+    session: AsyncSession,
+    claims: AccessClaims | None,
+    sample_id: UUID,
+    lab_id: UUID | None = None,
+) -> EntrySheet:
     sample, request, patient, tests, runs, current = await _load(
-        session, claims, sample_id, lock=False
+        session, claims, sample_id, lock=False, lab_id=lab_id
     )
     extras = await _extras(session, sample, request, tests, runs, current)
-    return _sheet(claims, sample, request, patient, tests, runs, current, extras)
+    roles = claims.roles if claims else ()
+    return _sheet(roles, sample, request, patient, tests, runs, current, extras)
+
+
+async def report_sheet(session: AsyncSession, lab_id: UUID, sample_id: UUID) -> EntrySheet:
+    """The released results as the report shows them, for the worker (decision 041).
+    Runs inside the caller's lab transaction; no person, so nothing is editable."""
+    return await _full_sheet(session, None, sample_id, lab_id)
 
 
 def _sheet(
-    claims: AccessClaims,
+    roles: tuple[str, ...],
     sample: Any,
     request: Any,
     patient: _Patient,
@@ -209,6 +237,8 @@ def _sheet(
     current: dict[UUID, Result],
     extras: _Extras,
 ) -> EntrySheet:
+    amendments = [r for r in current.values() if r.amend_reason]
+    latest = max(amendments, key=lambda r: r.entered_at) if amendments else None
     out: list[SheetTest] = []
     for test in tests:
         inputs = _numeric_inputs(current, test)
@@ -282,8 +312,8 @@ def _sheet(
         ),
         tests=out,
         can_edit=sample.status in ENTRY_STATUSES,
-        can_verify=(sample.status is SampleStatus.RESULTED and "chief_scientist" in claims.roles),
-        can_amend=(sample.status is SampleStatus.RELEASED and "chief_scientist" in claims.roles),
+        can_verify=(sample.status is SampleStatus.RESULTED and "chief_scientist" in roles),
+        can_amend=(sample.status is SampleStatus.RELEASED and "chief_scientist" in roles),
         amended=any(r.status is TestRunStatus.AMENDED for r in runs.values()),
         entered_by=sorted(
             {extras.names.get(r.entered_by, "") for r in runs.values() if r.entered_by} - {""}
@@ -294,6 +324,8 @@ def _sheet(
         ),
         released_at=max((r.released_at for r in runs.values() if r.released_at), default=None),
         sent_back=extras.sent_back if sample.status is SampleStatus.IN_PROGRESS else None,
+        amended_by=extras.names.get(latest.entered_by) if latest else None,
+        amended_at=latest.entered_at if latest else None,
     )
 
 

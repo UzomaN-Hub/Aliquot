@@ -8,7 +8,7 @@ from functools import lru_cache
 from typing import Literal
 
 from cryptography.fernet import Fernet
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DRIVER = "postgresql+psycopg://"
@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     # when this matches. Unset locally and in CI (the direct connection is used).
     proxy_secret: SecretStr | None = None
 
+    # Where PDFs and logos are kept (decision 041). Locally a folder on disk; deployed,
+    # a private Cloudflare R2 bucket reached with an S3-style key pair.
+    storage_backend: Literal["local", "r2"] = "local"
+    storage_dir: str = ".storage"
+    r2_account_id: str | None = None
+    r2_bucket: str | None = None
+    r2_access_key_id: SecretStr | None = None
+    r2_secret_access_key: SecretStr | None = None
+
     # Set by Render on every deploy; /health reports it so the deploy workflow can
     # tell when the new version is live. The repo is public, so this reveals nothing.
     git_commit: str | None = Field(default=None, validation_alias="RENDER_GIT_COMMIT")
@@ -80,6 +89,20 @@ class Settings(BaseSettings):
         if value is not None and not value.startswith(_DRIVER):
             raise ValueError(f"must start with {_DRIVER} (decision 011)")
         return value
+
+    @model_validator(mode="after")
+    def _r2_complete(self) -> "Settings":
+        # A server's own disk is wiped on every deploy: production reports must be in R2.
+        if self.environment == "production" and self.storage_backend != "r2":
+            raise ValueError("Production needs STORAGE_BACKEND=r2 (decision 041)")
+        if self.storage_backend == "r2" and not all(
+            (self.r2_account_id, self.r2_bucket, self.r2_access_key_id, self.r2_secret_access_key)
+        ):
+            raise ValueError(
+                "STORAGE_BACKEND=r2 needs R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID "
+                "and R2_SECRET_ACCESS_KEY"
+            )
+        return self
 
     @field_validator("jwt_secret")
     @classmethod

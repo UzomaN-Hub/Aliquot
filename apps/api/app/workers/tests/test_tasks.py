@@ -38,6 +38,12 @@ def test_relay_then_process(db: Connection, monkeypatch: pytest.MonkeyPatch) -> 
         sent.append((name, args, queue))
 
     monkeypatch.setattr(jobs.get_celery(), "send_task", send_task)
+    handled: list[str] = []
+
+    async def handle(_session: object, event: outbox.Event) -> None:
+        handled.append(event.event_type)
+
+    monkeypatch.setattr(tasks, "handle", handle)  # the real handlers have their own tests
 
     assert tasks.relay() == 1
     event_id = db.execute(text("SELECT id FROM outbox")).scalar_one()
@@ -45,4 +51,5 @@ def test_relay_then_process(db: Connection, monkeypatch: pytest.MonkeyPatch) -> 
 
     assert tasks.process(str(event_id), str(lab)) == "done"
     assert tasks.process(str(event_id), str(lab)) == "skipped"
+    assert handled == ["results.released"]
     assert db.execute(text("SELECT processed_at FROM outbox")).scalar() is not None

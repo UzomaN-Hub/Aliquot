@@ -79,6 +79,35 @@ export async function apiRequest<T>(
   return schema.parse(await response.json());
 }
 
+/**
+ * A file (e.g. a report PDF) from the API, as a Blob. Same errors as apiRequest. The
+ * caller shows it inside the app (an object URL in a frame); nothing is cached.
+ */
+export async function apiFile(path: string, accessToken: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      NETWORK_ERROR,
+      "Can't reach the server. Check your connection and try again.",
+    );
+  }
+  if (!response.ok) {
+    const parsed = errorBody.safeParse(await response.json().catch(() => null));
+    if (parsed.success) {
+      throw new ApiError(response.status, parsed.data.code, parsed.data.message);
+    }
+    throw new ApiError(response.status, "unexpected_response", "Something went wrong. Try again.");
+  }
+  return response.blob();
+}
+
 /** Any thrown value as an ApiError, so catch blocks have one thing to handle. */
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

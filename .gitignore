@@ -56,3 +56,6 @@ desktop.ini
 
 # Celery Beat's local schedule file
 celerybeat-schedule*
+
+# Local file storage (PDFs, logos) when STORAGE_BACKEND=local
+apps/api/.storage/

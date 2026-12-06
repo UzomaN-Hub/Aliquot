@@ -170,6 +170,12 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(chief.getByText(/Entered by /)).toBeVisible();
   await chief.getByRole("button", { name: "Verify and release" }).click();
   await expect(chief.getByText(/Verified and released\. Verified by E2E Chief/)).toBeVisible();
+  // The PDF is made by the worker after release (decision 041); this run has no worker,
+  // so the report shows as on its way.
+  await expect(chief.getByRole("heading", { name: "Report" })).toBeVisible();
+  await expect(
+    chief.getByText("Making the report. It appears here in a few seconds."),
+  ).toBeVisible();
 
   // ── Amend after release (decision 039): a reason, and the old value kept ─
   await chief.getByRole("link", { name: "Amend results" }).click();

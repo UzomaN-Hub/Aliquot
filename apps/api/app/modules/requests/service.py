@@ -421,3 +421,28 @@ async def labels_printed(
 async def request_ids_for_patient(session: AsyncSession, patient_id: UUID) -> list[UUID]:
     """Inside the caller's transaction: where to look for previous results."""
     return [r.id for r in await repository.for_patient(session, patient_id)]
+
+
+@dataclass(frozen=True)
+class ReportRequest:
+    """What a result report says about the request (decision 041)."""
+
+    lab_no: str
+    patient_id: UUID
+    doctor_name: str | None
+    doctor_facility: str | None
+    clinical_details: str | None
+
+
+async def for_report(session: AsyncSession, request_id: UUID) -> ReportRequest:
+    request = await repository.get(session, request_id)
+    if request is None:
+        raise request_not_found()
+    doctor = await patients.doctor(session, request.doctor_id) if request.doctor_id else None
+    return ReportRequest(
+        lab_no=request.lab_no,
+        patient_id=request.patient_id,
+        doctor_name=doctor.name if doctor else None,
+        doctor_facility=doctor.facility if doctor else None,
+        clinical_details=request.clinical_details,
+    )

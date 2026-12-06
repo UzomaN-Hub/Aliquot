@@ -156,7 +156,19 @@ jobs:
           uv run alembic downgrade base
           uv run alembic upgrade head
 
+      # WeasyPrint lays out PDFs with Pango, a Linux text library (decision 041). The
+      # same packages are in the Dockerfile. DejaVu is the fallback font for any
+      # character our own fonts lack. REQUIRE_PDF_ENGINE makes the real-PDF test fail
+      # here instead of skipping, as it does on a Windows laptop.
+      - name: PDF engine libraries (Pango, DejaVu fonts)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+
       - name: Tests (pytest, real Postgres)
+        env:
+          REQUIRE_PDF_ENGINE: "1"
         run: uv run pytest
 
       # Render builds this same Dockerfile; catch a broken image before merge.

@@ -57,7 +57,7 @@
 | Pydantic v2 | Request/response validation |
 | Custom JWT auth (access + refresh) + RBAC | Login, roles, tenant scoping |
 | Argon2 (argon2-cffi) + SlowAPI | Password hashing, rate limiting |
-| WeasyPrint | Branded PDF result slips |
+| WeasyPrint (+ Jinja2 templates) | Branded PDF result slips; needs Pango on Linux (Dockerfile, CI), so laptops make previews in the API image (decision 041) |
 | python-barcode | Code 128 barcode labels |
 
 ## 4. Data, cache & background jobs
@@ -67,7 +67,7 @@
 | PostgreSQL on Supabase (Pro) | Main database, used as plain Postgres via SQLAlchemy (portable to RDS/Neon). RLS for tenant isolation |
 | Redis (Render Key Value) | Cache and Celery broker |
 | Celery + Celery Beat | Background jobs (alerts, PDFs, messages) and scheduled jobs (TAT checks, escalations) |
-| Cloudflare R2 | File storage for PDFs, logos, uploads (S3-compatible, no egress fees) |
+| Cloudflare R2 (via boto3) | File storage for PDFs, logos, uploads (S3-compatible, no egress fees); a local folder in development |
 
 ## 5. Messaging & automation
 

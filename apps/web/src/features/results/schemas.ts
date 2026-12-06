@@ -78,6 +78,8 @@ export const sheetSchema = z.object({
   verified_by: z.string().nullable().optional().default(null),
   released_at: z.string().nullable().optional().default(null),
   sent_back: z.string().nullable().optional().default(null),
+  amended_by: z.string().nullable().optional().default(null),
+  amended_at: z.string().nullable().optional().default(null),
 });
 export type Sheet = z.infer<typeof sheetSchema>;
 export type SheetParameter = Sheet["tests"][number]["parameters"][number];

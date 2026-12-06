@@ -572,6 +572,7 @@ class EntrySample:
     received_at: datetime | None
     due_at: datetime | None
     test_ids: list[UUID]
+    specimen_name: str
 
 
 async def for_entry(
@@ -582,6 +583,19 @@ async def for_entry(
     if sample is None:
         raise sample_not_found()
     _check_section(claims, sample)
+    return await _entry(session, sample)
+
+
+async def for_report(session: AsyncSession, sample_id: UUID) -> EntrySample:
+    """A sample for its PDF report, made by the worker inside the lab's RLS (decision
+    041). No person is asking, so there's no section to check."""
+    sample = await repository.get(session, sample_id)
+    if sample is None:
+        raise sample_not_found()
+    return await _entry(session, sample)
+
+
+async def _entry(session: AsyncSession, sample: Sample) -> EntrySample:
     return EntrySample(
         id=sample.id,
         barcode=sample.barcode,
@@ -593,6 +607,7 @@ async def for_entry(
         received_at=sample.received_at,
         due_at=sample.due_at,
         test_ids=[t.test_id for t in await repository.tests_of(session, sample.id)],
+        specimen_name=sample.specimen_name,
     )
 
 

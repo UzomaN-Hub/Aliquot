@@ -51,3 +51,20 @@ async def lock_waiting(session: AsyncSession, event_id: UUID) -> OutboxEvent | N
         )
         .with_for_update(skip_locked=True)
     )
+
+
+async def sample_jobs(session: AsyncSession, sample_id: str) -> tuple[bool, bool]:
+    # Waiting events sit in the small `outbox_due_idx`; failed ones are few and rare.
+    row = (
+        await session.execute(
+            text("""
+            SELECT
+              EXISTS (SELECT 1 FROM outbox WHERE processed_at IS NULL AND failed_at IS NULL
+                        AND payload->>'sample_id' = :sample) AS waiting,
+              EXISTS (SELECT 1 FROM outbox WHERE failed_at IS NOT NULL
+                        AND payload->>'sample_id' = :sample) AS failed
+            """),
+            {"sample": sample_id},
+        )
+    ).one()
+    return bool(row.waiting), bool(row.failed)

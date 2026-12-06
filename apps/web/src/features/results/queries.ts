@@ -34,8 +34,10 @@ function useSheetAction<V>(lab: string, sampleId: string, run: (values: V) => Pr
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
-    onSuccess: (sheet) => {
+    onSuccess: async (sheet) => {
       queryClient.setQueryData(resultKeys.sheet(lab, sampleId), sheet);
+      // A release or amendment starts a new report (decision 041).
+      await queryClient.invalidateQueries({ queryKey: ["lab", lab, "reports", sampleId] });
       return queryClient.invalidateQueries({ queryKey: ["lab", lab, "worklist"] });
     },
   });
