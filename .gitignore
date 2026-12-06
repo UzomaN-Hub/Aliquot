@@ -53,3 +53,6 @@ infra/k6/results/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Celery Beat's local schedule file
+celerybeat-schedule*

@@ -165,6 +165,7 @@ Every query used by a screen is checked with `EXPLAIN ANALYZE` against the 1M-ro
 - 3 retries with exponential backoff, then marked failed and shown inline ("Failed · Retry").
 - **Outbox pattern:** messages are written in the same transaction as the change, then sent by the worker. A change that rolls back sends nothing.
 - Two queues: `critical` (alerts) and `default` (PDFs, reports), so a report run never delays a critical alert.
+- How it runs (decision 040): the change writes an `outbox` row in its transaction and nudges the worker after commit; the relay task (on `critical`) leases due events and sends each to its queue; the handler runs inside the event's lab transaction and marks it done there. Beat sweeps every 30 s, so a lost nudge or a crashed worker only delays an event. Retries after 30 s, 2 min, 8 min, then `failed`.
 
 ---
 

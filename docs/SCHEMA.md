@@ -85,7 +85,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 ## 10. Delivery
 - **result_links** — id, lab_id, sample_id or request_id, audience (`patient`/`doctor`), token_hash, expires_at, failed_attempts, locked_until, first_opened_at
 - **reports_pdf** — lab_id, sample_id, version, kind (`preliminary`/`final`/`amended`), r2_key, generated_at
-- **outbox** — id, lab_id, event_type, payload (jsonb), created_at, processed_at, attempts, last_error
+- **outbox** — id, lab_id, event_type, payload (jsonb, ids only), created_at, available_at *(next pickup: lease or backoff)*, attempts, processed_at, failed_at, last_error *(class name, or our own safe message; never patient data)*. No UPDATE of what an event says and no DELETE for the app; workers find due events across labs only through `outbox_claim_due` (decision 040)
 - **messages** — lab_id, channel, recipient, template, status, provider_id, cost_kobo, sent_at
 
 ## 11. Audit
@@ -106,7 +106,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 | results | `(test_run_id, parameter_id) WHERE is_current` | Current values |
 | results | `(lab_id, patient via test_run, parameter_id, entered_at)` | Previous results / trends |
 | critical_alerts | `(next_escalation_at) WHERE status = 'open'` | Escalation sweep |
-| outbox | `(created_at) WHERE processed_at IS NULL` | Worker pickup |
+| outbox | `(available_at) WHERE processed_at IS NULL AND failed_at IS NULL` | Worker pickup |
 | result_links | unique `(token_hash)` | Public link open |
 | audit_log | `(lab_id, entity, entity_id, at)` per partition | Audit screen |
 

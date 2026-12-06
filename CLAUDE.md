@@ -89,7 +89,8 @@ All decisions live in `docs/`. Read the ones relevant to the task before writing
 | Stop database + Redis | `docker compose -f infra/docker-compose.yml down` (add `-v` to wipe local data) |
 | API first time | `uv sync`, then copy `.env.example` to `.env` (from `apps/api`) |
 | Run API | `uv run fastapi dev` (from `apps/api`) → http://localhost:8000/health |
-| Run worker | `uv run celery -A app.workers worker --pool=solo -l info` (Windows dev) |
+| Run worker | `uv run celery -A app.workers worker --pool=solo -l info` (from `apps/api`; Windows dev; needs Redis) |
+| Run Beat (outbox sweep every 30 s) | `uv run celery -A app.workers beat -l info` (from `apps/api`, a second terminal) |
 | Web first time | `pnpm install`, then copy `.env.example` to `.env.local` (from `apps/web`) |
 | Run web | `pnpm dev` (from `apps/web`) → http://localhost:3000, `/api/v1/*` proxied to the API |
 | Styleguide | http://localhost:3000/styleguide while `pnpm dev` runs (deployed builds: only with `STYLEGUIDE_ENABLED=true`) |
