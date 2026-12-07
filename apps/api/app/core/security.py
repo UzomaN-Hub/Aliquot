@@ -155,3 +155,45 @@ def hash_token(token: str) -> str:
     # SHA-256 is right here (not Argon2): the token is 256 random bits, so there is
     # nothing to brute-force, and the lookup must be an exact, indexed match.
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+# ── Patient result link: proves the phone digits were right, for 15 minutes ─
+# Its own audience, so it opens one link's results and nothing else (decision 043).
+_RESULT_AUDIENCE = "result-link"
+RESULT_GRANT_MINUTES = 15
+
+
+@dataclass(frozen=True)
+class ResultGrant:
+    link_id: UUID
+    lab_id: UUID
+
+
+def create_result_grant(link_id: UUID, lab_id: UUID) -> str:
+    settings = get_settings()
+    now = datetime.now(UTC)
+    payload: dict[str, object] = {
+        "sub": str(link_id),
+        "lab": str(lab_id),
+        "aud": _RESULT_AUDIENCE,
+        "iss": settings.platform_domain,
+        "iat": now,
+        "exp": now + timedelta(minutes=RESULT_GRANT_MINUTES),
+    }
+    return jwt.encode(payload, settings.jwt_secret.get_secret_value(), algorithm=_ALGORITHM)
+
+
+def decode_result_grant(token: str) -> ResultGrant | None:
+    settings = get_settings()
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=[_ALGORITHM],
+            audience=_RESULT_AUDIENCE,
+            issuer=settings.platform_domain,
+            options={"require": ["sub", "lab", "exp", "iat", "aud", "iss"]},
+        )
+        return ResultGrant(link_id=UUID(payload["sub"]), lab_id=UUID(payload["lab"]))
+    except (jwt.PyJWTError, ValueError, KeyError):
+        return None
