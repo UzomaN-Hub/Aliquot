@@ -79,6 +79,7 @@ def _released(
     potassium: str,
     *,
     release: bool = True,
+    phone: str | None = None,
 ) -> str:
     manager, desk = people["manager"], people["desk"]
     client.post("/v1/catalogue/defaults", headers=manager)
@@ -92,6 +93,7 @@ def _released(
             "other_names": "Ada",
             "sex": "F",
             "date_of_birth": "1966-03-10",
+            "phone": phone,
         },
         headers=desk,
     ).json()["id"]

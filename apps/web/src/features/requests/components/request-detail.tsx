@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/modal";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { usePatient } from "@/features/patients/queries";
 import { useCollectSample } from "@/features/samples/queries";
+import { PatientLinkAction } from "@/features/result-link/components/patient-link-action";
 import { rejectionReasons, statusLabels, type RejectionReason } from "@/features/samples/schemas";
 import { toApiError } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format/dates";
@@ -128,6 +129,7 @@ export function RequestDetail({ id }: { id: string }) {
         request={r}
         timezone={timezone}
         canCollect={roles.includes("front_desk") && r.payment_status !== "awaiting"}
+        canSendLinks={roles.includes("front_desk") || roles.includes("manager")}
       />
 
       <section className="flex flex-col gap-4 border-t border-hairline pt-8">
@@ -158,10 +160,12 @@ function Containers({
   request,
   timezone,
   canCollect,
+  canSendLinks,
 }: {
   request: LabRequest;
   timezone: string;
   canCollect: boolean;
+  canSendLinks: boolean;
 }) {
   const lab = useSessionStore((state) => state.session?.lab.slug ?? "");
   const collect = useCollectSample(lab);
@@ -221,6 +225,14 @@ function Containers({
                   >
                     Print report
                   </Link>
+                  {canSendLinks && (
+                    <PatientLinkAction
+                      lab={lab}
+                      sampleId={c.id}
+                      barcode={c.barcode}
+                      timezone={timezone}
+                    />
+                  )}
                 </span>
               ) : (
                 <span className={c.status === "awaiting_collection" ? "text-ink-muted" : undefined}>

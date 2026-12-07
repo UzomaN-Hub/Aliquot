@@ -201,6 +201,29 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(page.getByText("The report is still being made.")).toBeVisible();
   await page.getByRole("link", { name: "← Request" }).click();
 
+  // ── The patient's own link (FLOWS §7, decision 043) ─────────────────────
+  await tube.getByRole("button", { name: "Result link" }).click();
+  await page.getByRole("button", { name: "Make the link" }).click();
+  const linkText = await page.getByLabel("Patient result link").textContent();
+  expect(linkText).toContain("/r#");
+  await page.keyboard.press("Escape");
+  const patient = await page.context().browser()!.newPage(); // the patient's own phone
+  await patient.goto(linkText!.trim());
+  await expect(patient.getByRole("heading", { name: "Your results." })).toBeVisible();
+  await expect(patient.getByText("OKONKWO")).toHaveCount(0); // nothing before the digits
+  const digitsField = patient.getByLabel("Last 4 digits of your phone number");
+  await digitsField.fill("0000");
+  await patient.getByRole("button", { name: "See my results" }).click();
+  await expect(patient.getByText(/Those digits don't match\. 4 tries left/)).toBeVisible();
+  await digitsField.fill(digits.slice(-4));
+  await patient.getByRole("button", { name: "See my results" }).click();
+  await expect(patient.getByText(`OKONKWO, Emeka${run}`, { exact: false })).toBeVisible();
+  await expect(patient.getByText("Glucose (fasting)")).toBeVisible();
+  await expect(
+    patient.getByText("The PDF is still being prepared.", { exact: false }),
+  ).toBeVisible();
+  await patient.close();
+
   // ── The patient's history shows it, paid ────────────────────────────────
   await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();
   const row = page.getByRole("row").filter({ hasText: number });

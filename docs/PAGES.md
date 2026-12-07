@@ -51,7 +51,7 @@
 34. Audit log
 
 ## G. Public (no login) — 3
-35. Patient result access (identity check)
+35. Patient result access (identity check) — `/r#<token>` (decision 043)
 36. Patient result view and download
 37. Doctor critical-alert acknowledgement
 

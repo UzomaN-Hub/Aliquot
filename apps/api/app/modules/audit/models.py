@@ -17,6 +17,7 @@ class ActorType(StrEnum):
     PLATFORM_ADMIN = "platform_admin"
     SYSTEM = "system"
     DOCTOR_LINK = "doctor_link"
+    PATIENT_LINK = "patient_link"  # someone holding a patient result link (decision 043)
 
 
 class AuditEntry(Base):

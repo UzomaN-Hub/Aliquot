@@ -46,11 +46,12 @@
 4. Any recipient acknowledges → escalation stops; who and when is logged.
 5. Timings are a lab setting.
 
-## 7. Patient gets results (public)
-1. Opens WhatsApp link → enters last 4 digits of their phone number.
-2. Sees result in the lab's branding → downloads PDF.
-3. Link expires after 7 days (lab setting); patient can request a fresh link from the lab.
-4. Wrong digits 5 times → link locked for 30 min.
+## 7. Patient gets results (public; decision 043)
+1. Front Desk or the Manager makes the link for a released sample (request page → **Result link**) and sends it to the patient's own phone. From Stage 10 WhatsApp sends it automatically.
+2. Patient opens the link → enters the last 4 digits of their phone number. Nothing about them shows before that.
+3. Sees the results in the lab's name → downloads the PDF.
+4. The link expires after **48 hours** (lab setting; Uzoma, 6 Dec 2026). The patient can ask the lab for a fresh link, which stops the old one.
+5. Wrong digits 5 times in a row → link paused for 30 min. **10 wrong in all → the link stops for good**, and the lab sends a new one.
 
 ## 8. Doctor acknowledges a critical (public)
 1. Opens link from WhatsApp → sees patient, test, value, flag.
