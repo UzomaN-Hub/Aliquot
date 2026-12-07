@@ -32,3 +32,29 @@ class ReportPdf(Base):
     size_bytes: Mapped[int]
     source_event_id: Mapped[UUID]
     generated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class LinkAudience(StrEnum):
+    PATIENT = "patient"
+    DOCTOR = "doctor"  # critical-alert acknowledgement, Stage 10
+
+
+class ResultLink(Base):
+    """A patient's way in to one sample's released results (decision 043). Only the
+    token's SHA-256 is kept; the link itself exists once, in the patient's message."""
+
+    __tablename__ = "result_links"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    lab_id: Mapped[UUID]
+    sample_id: Mapped[UUID]
+    audience: Mapped[LinkAudience] = mapped_column(pg_enum(LinkAudience, "link_audience"))
+    token_hash: Mapped[str]
+    expires_at: Mapped[datetime]
+    failed_attempts: Mapped[int] = mapped_column(default=0)
+    locked_until: Mapped[datetime | None]
+    first_opened_at: Mapped[datetime | None]
+    last_opened_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    created_by: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -30,6 +30,7 @@ Doctors have no login in v1. They receive critical alerts and result links via W
 | Acknowledge critical alert | Yes | Yes | No | No |
 | View results | All | Assigned sections | Assigned sections | Status only |
 | Open and print released reports (PDF) | All | Assigned sections | Assigned sections | Yes, released only (decision 042) |
+| Send a patient their result link | Yes | No | No | Yes (decision 043) |
 | Manage staff, catalogue, ranges, branding | Yes | No | No | No |
 | View audit log | Yes | Assigned sections | No | No |
 | Daily report | Yes | Yes | No | No |

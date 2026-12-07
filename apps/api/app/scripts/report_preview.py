@@ -145,6 +145,8 @@ def main() -> None:
         email="results@tavnit.example",
         logo_key=None,
         timezone=ZoneInfo("Africa/Lagos"),
+        active=True,
+        link_expiry_hours=48,
     )
     context = report_context(
         sheet=sample_sheet(amended),

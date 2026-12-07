@@ -83,7 +83,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **alert_deliveries** — lab_id, alert_id, level, channel (`whatsapp`/`sms`/`in_app`), recipient, status, provider_message_id, sent_at, error
 
 ## 10. Delivery
-- **result_links** — id, lab_id, sample_id or request_id, audience (`patient`/`doctor`), token_hash, expires_at, failed_attempts, locked_until, first_opened_at
+- **result_links** — id, lab_id, sample_id, audience (`patient`/`doctor`), token_hash *(SHA-256; the token itself is never stored)*, expires_at, failed_attempts, locked_until, first_opened_at, last_opened_at, revoked_at *(replaced by a newer link, or stopped after 10 wrong tries)*, created_by, created_at. The public page finds a link's lab only through `result_link_lab` (decision 043)
 - **reports_pdf** — lab_id, sample_id, version *(1 on release, +1 per amendment; earlier versions kept)*, kind (`preliminary`/`final`/`amended`), storage_key, sha256 *(checked on every opening)*, size_bytes, source_event_id *(unique: one report per outbox event)*, generated_at. SELECT and INSERT only for the app (decision 041)
 - **outbox** — id, lab_id, event_type, payload (jsonb, ids only), created_at, available_at *(next pickup: lease or backoff)*, attempts, processed_at, failed_at, last_error *(class name, or our own safe message; never patient data)*. No UPDATE of what an event says and no DELETE for the app; workers find due events across labs only through `outbox_claim_due` (decision 040)
 - **messages** — lab_id, channel, recipient, template, status, provider_id, cost_kobo, sent_at

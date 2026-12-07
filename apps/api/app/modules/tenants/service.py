@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -308,6 +308,12 @@ class Letterhead:
     email: str | None
     logo_key: str | None
     timezone: ZoneInfo
+    active: bool
+    link_expiry_hours: int
+
+
+# FLOWS §7 (Uzoma, 6 Dec 2026): result links last 48 hours unless the lab says otherwise.
+DEFAULT_LINK_EXPIRY_HOURS = 48
 
 
 async def letterhead(session: AsyncSession, lab_id: UUID) -> Letterhead:
@@ -322,4 +328,13 @@ async def letterhead(session: AsyncSession, lab_id: UUID) -> Letterhead:
         email=lab.email,
         logo_key=lab.logo_key,
         timezone=ZoneInfo(lab.timezone),
+        active=lab.status is LabStatus.ACTIVE,
+        link_expiry_hours=_link_hours(lab.settings),
     )
+
+
+def _link_hours(settings: dict[str, Any]) -> int:
+    hours = settings.get("link_expiry_hours", DEFAULT_LINK_EXPIRY_HOURS)
+    if not isinstance(hours, int) or isinstance(hours, bool):
+        return DEFAULT_LINK_EXPIRY_HOURS
+    return min(max(hours, 1), 7 * 24)  # an hour to a week, whatever is stored
