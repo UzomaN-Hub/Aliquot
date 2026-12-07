@@ -691,3 +691,16 @@ async def released_samples_for(
 ) -> list[UUID]:
     """A patient's released samples in a section: where previous results live."""
     return await repository.released_for_requests(session, request_ids, section)
+
+
+async def audit_labels(
+    session: AsyncSession, sample_ids: list[UUID]
+) -> dict[UUID, tuple[str, Section]]:
+    """Barcode and section per sample, for the audit log screen (PAGES 34)."""
+    rows = await repository.many(session, list(set(sample_ids)))
+    return {s.id: (s.barcode, s.section) for s in rows}
+
+
+async def id_for_barcode(session: AsyncSession, barcode: str) -> UUID | None:
+    found = await repository.by_barcode(session, barcode.strip().upper())
+    return found.id if found else None

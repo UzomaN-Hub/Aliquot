@@ -90,6 +90,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: `${base}/staff`, label: "Staff", description: "People, roles and access" },
         ]
       : []),
+    ...(session.user.roles.some((role) => role === "manager" || role === "chief_scientist")
+      ? [{ href: `${base}/audit`, label: "Audit log", description: "Who did what, and when" }]
+      : []),
   ];
   const roles = session.user.roles.map((role) => roleLabels[role]);
 

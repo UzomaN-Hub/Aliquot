@@ -125,3 +125,9 @@ async def released_for_requests(
         )
     )
     return list(rows)
+
+
+async def many(session: AsyncSession, sample_ids: list[UUID]) -> list[Sample]:
+    if not sample_ids:
+        return []
+    return list(await session.scalars(select(Sample).where(Sample.id.in_(sample_ids))))

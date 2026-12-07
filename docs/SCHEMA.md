@@ -108,7 +108,8 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 | critical_alerts | `(next_escalation_at) WHERE status = 'open'` | Escalation sweep |
 | outbox | `(available_at) WHERE processed_at IS NULL AND failed_at IS NULL` | Worker pickup |
 | result_links | unique `(token_hash)` | Public link open |
-| audit_log | `(lab_id, entity, entity_id, at)` per partition | Audit screen |
+| audit_log | `(lab_id, entity, entity_id, at)` per partition | One sample's history |
+| audit_log | `(lab_id, at DESC, id DESC)` per partition | Audit screen, newest first, keyset pages (decision 044) |
 
 ## Core relationships
 ```mermaid
