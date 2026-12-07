@@ -195,6 +195,11 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
 
   await page.reload();
   await expect(tube).toContainText("Released"); // entered, verified and released
+  // Front Desk prints released reports for patients who collect them (decision 042).
+  // No worker runs here, so the report is still being made.
+  await tube.getByRole("link", { name: "Print report" }).click();
+  await expect(page.getByText("The report is still being made.")).toBeVisible();
+  await page.getByRole("link", { name: "← Request" }).click();
 
   // ── The patient's history shows it, paid ────────────────────────────────
   await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();

@@ -61,4 +61,4 @@ Uzoma asked why PDFs are stored rather than made fresh at every request. Stored,
 - Staging makes no PDFs until a worker exists there (Stage 15). Until then the review page says "Making the report".
 - Before the worker reaches staging, R2 must be set up: an account, a private bucket, and an API token with read/write on that bucket only. The keys go into Render, never into the repo.
 - Branding (logo upload, signatories) is the Manager's branding page, still to come. The report already shows a logo when `logo_key` is set.
-- Open question for Uzoma: should Front Desk be able to print a released report for a walk-in patient? ROLES.md says "status only" today.
+- Front Desk printing was then allowed (decision 042).
