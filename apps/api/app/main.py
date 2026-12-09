@@ -17,6 +17,7 @@ from app.modules.requests.router import router as requests_router
 from app.modules.results.router import router as results_router
 from app.modules.samples.router import router as samples_router
 from app.modules.staff.router import router as staff_router
+from app.modules.tenants.router import lab_router as lab_settings_router
 from app.modules.tenants.router import router as tenants_router
 
 
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     install_error_handlers(app)
     app.include_router(health_router)
     app.include_router(tenants_router)
+    app.include_router(lab_settings_router)
     app.include_router(auth_router)
     app.include_router(platform_router)
     app.include_router(staff_router)

@@ -94,4 +94,16 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
   await expect(deactivation.first()).toBeVisible();
   await deactivation.first().getByRole("button", { name: "Details" }).click();
   await expect(page.getByText("Left the lab").first()).toBeVisible();
+
+  // ── Settings (PAGES 32, decision 046): the Manager changes alert timing ──
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: /Settings/ }).click();
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  const timing = page.getByLabel("Critical alert moves on after (minutes)");
+  await timing.fill("200");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Between 5 and 120 minutes.")).toBeVisible();
+  await timing.fill("15");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText(/Saved\. New reports and alerts use these/)).toBeVisible();
 });

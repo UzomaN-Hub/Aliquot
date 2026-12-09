@@ -3,20 +3,30 @@
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import transaction
+from app.core import storage
+from app.core.db import lab_transaction, transaction
 from app.core.enums import LabStatus, Section
 from app.core.errors import AppError
 from app.core.ids import uuid7
+from app.core.security import AccessClaims
+from app.modules.audit import service as audit
+from app.modules.audit.service import ActorType
+from app.modules.idempotency import service as idempotency
+from app.modules.idempotency.service import request_hash
 from app.modules.tenants import repository
 from app.modules.tenants.models import Lab
 from app.modules.tenants.repository import PublicLab as PublicLab  # re-exported
+from app.modules.tenants.schemas import LabSettingsOut, LabSettingsUpdate, Signatory
+
+if TYPE_CHECKING:
+    from app.modules.auth.service import ClientInfo
 
 _SLUG = re.compile(r"^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$")
 
@@ -310,6 +320,7 @@ class Letterhead:
     timezone: ZoneInfo
     active: bool
     link_expiry_hours: int
+    signatories: tuple[tuple[str, str], ...] = ()
 
 
 # FLOWS §7 (Uzoma, 6 Dec 2026): result links last 48 hours unless the lab says otherwise.
@@ -330,6 +341,7 @@ async def letterhead(session: AsyncSession, lab_id: UUID) -> Letterhead:
         timezone=ZoneInfo(lab.timezone),
         active=lab.status is LabStatus.ACTIVE,
         link_expiry_hours=_link_hours(lab.settings),
+        signatories=tuple((s["name"], s["title"]) for s in _signatories(lab.settings or {})),
     )
 
 
@@ -346,7 +358,193 @@ DEFAULT_ESCALATION_MINUTES = 15
 
 async def escalation_minutes(session: AsyncSession, lab_id: UUID) -> int:
     lab = await repository.get_lab(session, lab_id)
-    minutes = (lab.settings if lab else {}).get("escalation_minutes", DEFAULT_ESCALATION_MINUTES)
+    return _escalation(lab.settings if lab else {})
+
+
+# ── The Manager's own lab settings (PAGES 32, decision 046) ──────────────
+MAX_LOGO_BYTES = 300 * 1024
+_PNG = b"\x89PNG\r\n\x1a\n"
+_JPEG = b"\xff\xd8\xff"
+_CONTACT_FIELDS = ("legal_name", "address", "phone", "email")
+
+
+def _manager(claims: AccessClaims) -> None:
+    if "manager" not in claims.roles:
+        raise AppError(403, "forbidden", "Only the Manager changes the lab's settings.")
+
+
+def _settings_out(lab: Lab) -> LabSettingsOut:
+    settings = lab.settings or {}
+    return LabSettingsOut(
+        name=lab.name,
+        slug=lab.slug,
+        timezone=lab.timezone,
+        legal_name=lab.legal_name,
+        address=lab.address,
+        phone=lab.phone,
+        email=lab.email,
+        has_logo=lab.logo_key is not None,
+        logo_version=logo_version(lab.logo_key),
+        signatories=[Signatory(**s) for s in _signatories(settings)],
+        link_expiry_hours=_link_hours(settings),
+        escalation_minutes=_escalation(settings),
+    )
+
+
+def logo_version(key: str | None) -> str | None:
+    # The key ends in a fresh id each upload, so its last part changes with the logo.
+    return key.rsplit("/", 1)[-1].split(".", 1)[0] if key else None
+
+
+def _signatories(settings: dict[str, Any]) -> list[dict[str, str]]:
+    found = settings.get("signatories")
+    if not isinstance(found, list):
+        return []
+    return [
+        {"name": str(s["name"]), "title": str(s["title"])}
+        for s in found
+        if isinstance(s, dict) and s.get("name") and s.get("title")
+    ][:3]
+
+
+def _escalation(settings: dict[str, Any]) -> int:
+    minutes = settings.get("escalation_minutes", DEFAULT_ESCALATION_MINUTES)
     if not isinstance(minutes, int) or isinstance(minutes, bool):
         return DEFAULT_ESCALATION_MINUTES
     return min(max(minutes, 5), 120)
+
+
+async def lab_settings(claims: AccessClaims) -> LabSettingsOut:
+    _manager(claims)
+    async with lab_transaction(claims.lab_id) as session:
+        lab = await repository.get_lab(session, claims.lab_id)
+        if lab is None:
+            raise lab_not_found()
+        return _settings_out(lab)
+
+
+async def update_lab_settings(
+    claims: AccessClaims, body: LabSettingsUpdate, key: str | None, client: "ClientInfo"
+) -> LabSettingsOut | dict[str, Any]:
+    """Contact details, signatories and timings. Each change is audited with what it
+    replaced; the platform-owned name, address and timezone can't be changed here."""
+    _manager(claims)
+    sent = body.model_dump(exclude_unset=True)
+
+    async def action() -> LabSettingsOut:
+        lab = await repository.get_lab(session, claims.lab_id, lock=True)
+        if lab is None:
+            raise lab_not_found()
+        before: dict[str, Any] = {}
+        after: dict[str, Any] = {}
+        for field in _CONTACT_FIELDS:
+            if field in sent:
+                value = (sent[field] or "").strip() or None
+                if getattr(lab, field) != value:
+                    before[field], after[field] = getattr(lab, field), value
+                    setattr(lab, field, value)
+        settings = dict(lab.settings or {})
+        for field in ("signatories", "link_expiry_hours", "escalation_minutes"):
+            if field in sent and sent[field] is not None and settings.get(field) != sent[field]:
+                before[field], after[field] = settings.get(field), sent[field]
+                settings[field] = sent[field]
+        if after:
+            lab.settings = settings
+            lab.updated_at = datetime.now(UTC)
+            await session.flush()
+            await audit.record(
+                session,
+                lab_id=claims.lab_id,
+                actor_type=ActorType.USER,
+                actor_id=claims.user_id,
+                action="lab.settings_updated",
+                entity="lab",
+                entity_id=claims.lab_id,
+                before=before,
+                after=after,
+                ip=client.ip,
+            )
+        return _settings_out(lab)
+
+    fingerprint = request_hash(["lab-settings", body.model_dump(mode="json", exclude_unset=True)])
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+def _image_type(data: bytes) -> str:
+    """PNG or JPEG only, judged by the file's first bytes, never its name. SVG is
+    refused: an SVG can carry script."""
+    if data.startswith(_PNG):
+        return "png"
+    if data.startswith(_JPEG):
+        return "jpg"
+    raise AppError(422, "logo_type", "Upload the logo as a PNG or JPEG image.", "logo")
+
+
+async def set_logo(claims: AccessClaims, data: bytes, client: "ClientInfo") -> LabSettingsOut:
+    _manager(claims)
+    if not data:
+        raise AppError(422, "logo_empty", "Choose a logo file.", "logo")
+    if len(data) > MAX_LOGO_BYTES:
+        raise AppError(422, "logo_too_large", "The logo must be 300 KB or smaller.", "logo")
+    kind = _image_type(data)
+    key = f"labs/{claims.lab_id}/logo/{uuid7()}.{kind}"
+    await storage.put(key, data, "image/png" if kind == "png" else "image/jpeg")
+    async with lab_transaction(claims.lab_id) as session:
+        lab = await repository.get_lab(session, claims.lab_id, lock=True)
+        if lab is None:
+            raise lab_not_found()
+        previous, lab.logo_key = lab.logo_key, key
+        lab.updated_at = datetime.now(UTC)
+        await session.flush()
+        await audit.record(
+            session,
+            lab_id=claims.lab_id,
+            actor_type=ActorType.USER,
+            actor_id=claims.user_id,
+            action="lab.logo_changed",
+            entity="lab",
+            entity_id=claims.lab_id,
+            before={"logo_key": previous},
+            after={"logo_key": key, "bytes": len(data)},
+            ip=client.ip,
+        )
+        return _settings_out(lab)
+
+
+async def remove_logo(claims: AccessClaims, client: "ClientInfo") -> LabSettingsOut:
+    """Stops using the logo. The file itself is kept: earlier reports were made with it."""
+    _manager(claims)
+    async with lab_transaction(claims.lab_id) as session:
+        lab = await repository.get_lab(session, claims.lab_id, lock=True)
+        if lab is None:
+            raise lab_not_found()
+        if lab.logo_key is not None:
+            previous, lab.logo_key = lab.logo_key, None
+            lab.updated_at = datetime.now(UTC)
+            await session.flush()
+            await audit.record(
+                session,
+                lab_id=claims.lab_id,
+                actor_type=ActorType.USER,
+                actor_id=claims.user_id,
+                action="lab.logo_removed",
+                entity="lab",
+                entity_id=claims.lab_id,
+                before={"logo_key": previous},
+                ip=client.ip,
+            )
+        return _settings_out(lab)
+
+
+async def public_logo(slug: str) -> tuple[bytes, str]:
+    """A lab's logo for its sign-in page and patient pages: public branding."""
+    async with transaction() as session:
+        lab = await find_public_lab(session, slug)
+    if not lab.logo_key:
+        raise AppError(404, "no_logo", "This lab has no logo.")
+    try:
+        data = await storage.get(lab.logo_key)
+    except storage.StorageError as error:
+        raise AppError(404, "no_logo", "This lab's logo isn't available.") from error
+    return data, "image/png" if lab.logo_key.endswith(".png") else "image/jpeg"
