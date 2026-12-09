@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from app.core.enums import Section
-from app.modules.catalogue.models import Formula, RangeSex
+from app.modules.catalogue.models import Formula, RangeSex, ValueType
 
 ADULT_FROM_DAYS = 18 * 365  # 6570 days: "18 years and over"
 
@@ -49,6 +49,8 @@ class DefaultParameter:
     decimals: int
     ranges: tuple[DefaultRange, ...] = ()
     formula: Formula | None = None
+    value_type: ValueType = ValueType.NUMERIC
+    choices: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -73,9 +75,15 @@ M, F = RangeSex.MALE, RangeSex.FEMALE
 SPECIMENS: tuple[DefaultSpecimen, ...] = (
     DefaultSpecimen("SERUM", "Serum", "Plain or gel tube (red or yellow top)"),
     DefaultSpecimen("FLUORIDE", "Fluoride plasma", "Fluoride oxalate tube (grey top)"),
+    DefaultSpecimen("EDTA", "EDTA whole blood", "EDTA tube (purple top)"),
 )
 
 CHEM = Section.CHEM_PATH
+HAEM = Section.HAEMATOLOGY
+# Cell counts: the multiplication sign and superscripts are the units' real spelling,
+# printed exactly like this on reports (our fonts have every character; tested).
+PER_L_E9 = "×10⁹/L"  # noqa: RUF001
+PER_L_E12 = "×10¹²/L"  # noqa: RUF001
 
 TESTS: tuple[DefaultTest, ...] = (
     DefaultTest(
@@ -225,6 +233,224 @@ TESTS: tuple[DefaultTest, ...] = (
                 "µmol/L",
                 0,
                 (DefaultRange("202", "416", sex=M), DefaultRange("142", "339", sex=F)),
+            ),
+        ),
+    ),
+    # ── Haematology (Stage 11, decision 047) ─────────────────────────────
+    # Adult ranges only (18 years and over), common published intervals for adults.
+    # Many healthy Nigerians have lower neutrophil counts than European intervals
+    # suggest (benign ethnic neutropenia): every lab must review and set its own.
+    DefaultTest(
+        HAEM,
+        "FBC",
+        "Full blood count (FBC)",
+        "EDTA",
+        120,
+        (
+            DefaultParameter(
+                "WBC",
+                "White cells (WBC)",
+                PER_L_E9,
+                1,
+                (DefaultRange("4.0", "10.0", "2.0", "30.0"),),
+            ),
+            DefaultParameter(
+                "RBC",
+                "Red cells (RBC)",
+                PER_L_E12,
+                2,
+                (
+                    DefaultRange("4.50", "5.50", sex=M),
+                    DefaultRange("3.80", "4.80", sex=F),
+                ),
+            ),
+            DefaultParameter(
+                "HB",
+                "Haemoglobin (Hb)",
+                "g/dL",
+                1,
+                (
+                    DefaultRange("13.0", "17.0", "7.0", "20.0", sex=M),
+                    DefaultRange("12.0", "15.0", "7.0", "20.0", sex=F),
+                ),
+            ),
+            DefaultParameter(
+                "HCT",
+                "Haematocrit (PCV)",
+                "%",
+                1,
+                (
+                    DefaultRange("40.0", "50.0", "20.0", "60.0", sex=M),
+                    DefaultRange("36.0", "46.0", "20.0", "60.0", sex=F),
+                ),
+            ),
+            DefaultParameter("MCV", "MCV", "fL", 0, (DefaultRange("83", "101"),)),
+            DefaultParameter("MCH", "MCH", "pg", 1, (DefaultRange("27.0", "32.0"),)),
+            DefaultParameter("MCHC", "MCHC", "g/dL", 1, (DefaultRange("31.5", "34.5"),)),
+            DefaultParameter("RDW", "RDW-CV", "%", 1, (DefaultRange("11.6", "14.0"),)),
+            DefaultParameter(
+                "PLT", "Platelets", PER_L_E9, 0, (DefaultRange("150", "410", "20", "1000"),)
+            ),
+            DefaultParameter("NEUTP", "Neutrophils", "%", 1, (DefaultRange("40.0", "80.0"),)),
+            DefaultParameter("LYMPHP", "Lymphocytes", "%", 1, (DefaultRange("20.0", "40.0"),)),
+            DefaultParameter("MONOP", "Monocytes", "%", 1, (DefaultRange("2.0", "10.0"),)),
+            DefaultParameter("EOSP", "Eosinophils", "%", 1, (DefaultRange("1.0", "6.0"),)),
+            DefaultParameter("BASOP", "Basophils", "%", 1, (DefaultRange("0.0", "2.0"),)),
+            DefaultParameter(
+                "NEUT",
+                "Neutrophils (absolute)",
+                PER_L_E9,
+                2,
+                (DefaultRange("2.00", "7.00", "0.50"),),
+                Formula.ABS_NEUTROPHILS,
+            ),
+            DefaultParameter(
+                "LYMPH",
+                "Lymphocytes (absolute)",
+                PER_L_E9,
+                2,
+                (DefaultRange("1.00", "3.00"),),
+                Formula.ABS_LYMPHOCYTES,
+            ),
+            DefaultParameter(
+                "MONO",
+                "Monocytes (absolute)",
+                PER_L_E9,
+                2,
+                (DefaultRange("0.20", "1.00"),),
+                Formula.ABS_MONOCYTES,
+            ),
+            DefaultParameter(
+                "EOS",
+                "Eosinophils (absolute)",
+                PER_L_E9,
+                2,
+                (DefaultRange("0.02", "0.50"),),
+                Formula.ABS_EOSINOPHILS,
+            ),
+            DefaultParameter(
+                "BASO",
+                "Basophils (absolute)",
+                PER_L_E9,
+                2,
+                (DefaultRange("0.02", "0.10"),),
+                Formula.ABS_BASOPHILS,
+            ),
+        ),
+    ),
+    DefaultTest(
+        HAEM,
+        "ESR",
+        "Erythrocyte sedimentation rate (ESR)",
+        "EDTA",
+        120,
+        (
+            DefaultParameter(
+                "ESR",
+                "ESR (Westergren)",
+                "mm/hr",
+                0,
+                (DefaultRange(high="15", sex=M), DefaultRange(high="20", sex=F)),
+            ),
+        ),
+    ),
+    DefaultTest(
+        HAEM,
+        "FILM",
+        "Blood film comment",
+        "EDTA",
+        240,
+        (
+            DefaultParameter(
+                "RBCMORPH",
+                "Red cells",
+                None,
+                0,
+                value_type=ValueType.CHOICE,
+                choices=(
+                    "Normocytic normochromic",
+                    "Microcytic hypochromic",
+                    "Macrocytic",
+                    "Dimorphic",
+                    "Sickle cells seen",
+                    "Target cells seen",
+                    "Anisopoikilocytosis",
+                ),
+            ),
+            DefaultParameter(
+                "WBCMORPH",
+                "White cells",
+                None,
+                0,
+                value_type=ValueType.CHOICE,
+                choices=(
+                    "Normal in number and morphology",
+                    "Neutrophilia",
+                    "Neutropenia",
+                    "Lymphocytosis",
+                    "Eosinophilia",
+                    "Atypical lymphocytes seen",
+                    "Blast cells seen",
+                ),
+            ),
+            DefaultParameter(
+                "PLTMORPH",
+                "Platelets",
+                None,
+                0,
+                value_type=ValueType.CHOICE,
+                choices=("Adequate", "Reduced", "Increased", "Clumped"),
+            ),
+            DefaultParameter(
+                "MP",
+                "Malaria parasites",
+                None,
+                0,
+                value_type=ValueType.CHOICE,
+                choices=("Not seen", "Seen (see comment)"),
+            ),
+            DefaultParameter("FILMNOTE", "Comment", None, 0, value_type=ValueType.TEXT),
+        ),
+    ),
+    DefaultTest(
+        HAEM,
+        "GROUP",
+        "Blood group (ABO and RhD)",
+        "EDTA",
+        60,
+        (
+            DefaultParameter(
+                "ABO",
+                "ABO group",
+                None,
+                0,
+                value_type=ValueType.CHOICE,
+                choices=("A", "B", "AB", "O"),
+            ),
+            DefaultParameter(
+                "RHD",
+                "RhD",
+                None,
+                0,
+                value_type=ValueType.CHOICE,
+                choices=("Positive", "Negative"),
+            ),
+        ),
+    ),
+    DefaultTest(
+        HAEM,
+        "GENO",
+        "Haemoglobin genotype",
+        "EDTA",
+        240,
+        (
+            DefaultParameter(
+                "GENO",
+                "Genotype",
+                None,
+                0,
+                value_type=ValueType.CHOICE,
+                choices=("AA", "AS", "AC", "SS", "SC", "CC"),
             ),
         ),
     ),

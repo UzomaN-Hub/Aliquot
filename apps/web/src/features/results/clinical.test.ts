@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { calculate, flagFor, parseNumber, rangeText, roundHalfUp } from "./clinical";
+import {
+  calculate,
+  differentialTotal,
+  flagFor,
+  parseNumber,
+  rangeText,
+  roundHalfUp,
+} from "./clinical";
 
 /** The same hand-worked cases as app/modules/results/tests/test_clinical.py. */
 const POTASSIUM = { low: 3.5, high: 5.1, critical_low: 2.8, critical_high: 6.2 };
@@ -73,5 +80,24 @@ describe("calculated values", () => {
     expect(rangeText({ low: 90, high: null, critical_low: null, critical_high: null })).toBe(
       "≥ 90",
     );
+  });
+});
+
+describe("haematology (decision 047)", () => {
+  it("works out an absolute count from the WBC and its percentage", () => {
+    expect(calculate("abs_neutrophils", { WBC: 8.2, NEUTP: 62 }, "F", 30).value).toBeCloseTo(5.084);
+    expect(calculate("abs_basophils", { WBC: 8.2 }, "F", 30).note).toContain("basophil");
+  });
+
+  it("totals the differential once all five are typed", () => {
+    expect(differentialTotal({ NEUTP: 62, LYMPHP: 30 })).toBeNull();
+    expect(differentialTotal({ NEUTP: 62, LYMPHP: 30, MONOP: 5, EOSP: 2.5, BASOP: 0.5 })).toEqual({
+      total: 100,
+      off: false,
+    });
+    expect(differentialTotal({ NEUTP: 62, LYMPHP: 30, MONOP: 5, EOSP: 2.5, BASOP: 3 })).toEqual({
+      total: 102.5,
+      off: true,
+    });
   });
 });

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup, escape
 
 HERE = Path(__file__).parent
 FONTS = HERE / "fonts"
@@ -25,6 +26,29 @@ def printable(text: str) -> str:
     return text.translate(_PRINTABLE)
 
 
+# Superscript digits (the 9 in 10⁹ per litre) are missing from our fonts too. On paper they
+# are set as real superscripts of ordinary digits, so the whole unit is in our font.
+SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+_SUPER_TO_DIGIT = {ord(c): str(i) for i, c in enumerate(SUPERSCRIPTS)}
+
+
+def unit_html(text: str) -> Markup:
+    """A unit, escaped, with each run of superscript digits as <sup>…</sup>."""
+    out: list[str] = []
+    run = ""
+    for char in text:
+        if char in SUPERSCRIPTS:
+            run += char.translate(_SUPER_TO_DIGIT)
+            continue
+        if run:
+            out.append(f"<sup>{run}</sup>")
+            run = ""
+        out.append(str(escape(char)))
+    if run:
+        out.append(f"<sup>{run}</sup>")
+    return Markup("".join(out))  # noqa: S704 - every character above was escaped
+
+
 @lru_cache
 def _environment() -> Environment:
     env = Environment(
@@ -33,6 +57,7 @@ def _environment() -> Environment:
         trim_blocks=True,
         lstrip_blocks=True,
     )
+    env.filters["unit"] = unit_html
     return env
 
 
