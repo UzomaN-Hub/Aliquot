@@ -93,6 +93,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             description: "Tests, prices and ranges",
           },
           { href: `${base}/staff`, label: "Staff", description: "People, roles and access" },
+          {
+            href: `${base}/settings`,
+            label: "Settings",
+            description: "Logo, report details, signatories, timings",
+          },
         ]
       : []),
     ...(alertRoles

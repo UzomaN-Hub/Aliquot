@@ -46,7 +46,7 @@
 29. Test catalogue
 30. Test editor (parameters, units, ranges, critical limits)
 31. Organisms and antibiotics
-32. Branding and lab settings
+32. Branding and lab settings (decision 046)
 33. Reports
 34. Audit log
 

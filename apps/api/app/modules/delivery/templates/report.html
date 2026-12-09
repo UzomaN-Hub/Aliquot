@@ -80,6 +80,10 @@
                 break-inside: avoid; padding-top: 3mm; border-top: 0.5pt solid var(--rule); }
   footer.sign .label { display: block; font-size: 7.5pt; color: var(--muted); }
   footer.sign .who { display: block; font-weight: 500; margin-top: 0.3mm; }
+  .signatories { margin-top: 10mm; display: flex; gap: 12mm; break-inside: avoid; }
+  .signatories div { min-width: 50mm; padding-top: 8mm; border-top: 0.5pt solid var(--ink); }
+  .signatories .who { display: block; font-weight: 600; }
+  .signatories .label { display: block; font-size: 7.5pt; color: var(--muted); }
   .generated { margin-top: 6mm; font-size: 7pt; color: var(--muted); }
 </style>
 </head>
@@ -160,6 +164,13 @@ the lab holds no reference range for this patient's age; the result is not flagg
   <div><span class="label">Amended by</span><span class="who">{{ amended_by }}, Chief Scientist, {{ amended_at }}</span></div>
   {% endif %}
 </footer>
+{% if signatories %}
+<div class="signatories">
+  {% for s in signatories %}
+  <div><span class="who">{{ s.name }}</span><span class="label">{{ s.title }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
 <p class="generated">Report version {{ version }}, generated {{ generated_at }}. Verified
 electronically by the named Chief Scientist. Powered by {{ platform_name }}.</p>
 </body>

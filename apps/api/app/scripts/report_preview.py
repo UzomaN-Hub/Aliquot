@@ -147,6 +147,10 @@ def main() -> None:
         timezone=ZoneInfo("Africa/Lagos"),
         active=True,
         link_expiry_hours=48,
+        signatories=(
+            ("Dr Funmi Bello", "Consultant Chemical Pathologist"),
+            ("Kunle Ade", "Laboratory Director"),
+        ),
     )
     context = report_context(
         sheet=sample_sheet(amended),

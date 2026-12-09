@@ -144,7 +144,7 @@ async def _logo(key: str | None) -> str | None:
     except storage.StorageError:
         log.warning("Lab logo missing from storage; report made without it.")
         return None
-    kind = "image/svg+xml" if key.endswith(".svg") else "image/png"
+    kind = "image/jpeg" if key.endswith(".jpg") else "image/png"  # only PNG/JPEG are accepted
     return f"data:{kind};base64,{base64.b64encode(data).decode()}"
 
 
@@ -186,6 +186,7 @@ def report_context(
     patient = sheet.patient
     return {
         "lab": {"name": lab.name, "contact": contact, "logo": logo},
+        "signatories": [{"name": name, "title": title} for name, title in lab.signatories],
         "section_name": samples.SECTION_NAMES[Section(sheet.section)],
         "kind": kind.value,
         "kind_label": "Amended report" if kind is ReportKind.AMENDED else "Final report",
