@@ -237,6 +237,19 @@ async def _seed(slug: str, password: str, create: str | None) -> list[str]:
                 {"lab": lab_id},
             )
         }
+    # Prove the staff were really saved before going on (counts only: no names logged).
+    with owner.connect() as check:
+        who = check.execute(
+            text(
+                "SELECT current_user AS role, rolsuper, rolbypassrls FROM pg_roles "
+                "WHERE rolname = current_user"
+            )
+        ).one()
+        saved = check.execute(
+            text("SELECT count(*) FROM users WHERE lab_id = :lab"), {"lab": lab_id}
+        ).scalar()
+        print(f"[check] role={who.role} super={who.rolsuper} bypass={who.rolbypassrls} "
+              f"lab_staff={saved}")
     owner.dispose()
 
     from app.modules.catalogue import service as catalogue
