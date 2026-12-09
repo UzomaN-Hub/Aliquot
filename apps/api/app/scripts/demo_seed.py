@@ -251,6 +251,24 @@ async def _seed(slug: str, password: str, create: str | None) -> list[str]:
         print(f"[check] role={who.role} super={who.rolsuper} bypass={who.rolbypassrls} "
               f"lab_staff={saved}")
     owner.dispose()
+    from app.core.db import lab_transaction as _lt
+    from app.core.db import transaction as _tx
+
+    async with _tx() as probe:
+        row = (
+            await probe.execute(
+                text(
+                    "SELECT current_user AS role, current_database() AS db, "
+                    "inet_server_port() AS port, (SELECT count(*) FROM users WHERE lab_id = :lab) AS n, "
+                    "(SELECT count(*) FROM users WHERE lab_id = :lab AND id = :uid) AS mine"
+                ),
+                {"lab": lab_id, "uid": claims["manager"].user_id},
+            )
+        ).one()
+        print(f"[check-app] role={row.role} db={row.db} port={row.port} n={row.n} mine={row.mine}")
+    async with _lt(lab_id) as probe:
+        n = (await probe.execute(text("SELECT count(*) FROM users"))).scalar()
+        print(f"[check-app-lab] users visible in lab transaction={n}")
 
     from app.modules.catalogue import service as catalogue
     from app.modules.catalogue.schemas import UpdateSpecimenRequest, UpdateTestRequest
