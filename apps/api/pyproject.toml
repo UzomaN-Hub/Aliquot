@@ -101,10 +101,46 @@ dev = [
 root_package = "app"
 
 [[tool.importlinter.contracts]]
+name = "alerts uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.alerts"]
+forbidden_modules = [
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.catalogue.repository",
+    "app.modules.catalogue.models",
+    "app.modules.delivery.repository",
+    "app.modules.delivery.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
+    "app.modules.patients.repository",
+    "app.modules.patients.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
+    "app.modules.results.repository",
+    "app.modules.results.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "audit uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.audit"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.auth.repository",
     "app.modules.auth.models",
     "app.modules.catalogue.repository",
@@ -137,6 +173,8 @@ name = "auth uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.auth"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.catalogue.repository",
@@ -169,6 +207,8 @@ name = "catalogue uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.catalogue"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -201,6 +241,8 @@ name = "delivery uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.delivery"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -233,6 +275,8 @@ name = "health uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.health"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -267,6 +311,8 @@ name = "idempotency uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.idempotency"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -299,6 +345,8 @@ name = "outbox uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.outbox"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -331,6 +379,8 @@ name = "patients uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.patients"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -363,6 +413,8 @@ name = "platform uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.platform"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -395,6 +447,8 @@ name = "realtime uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.realtime"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -429,6 +483,8 @@ name = "requests uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.requests"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -461,6 +517,8 @@ name = "results uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.results"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -493,6 +551,8 @@ name = "samples uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.samples"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -525,6 +585,8 @@ name = "staff uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.staff"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -557,6 +619,8 @@ name = "tenants uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.tenants"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",
@@ -589,6 +653,8 @@ name = "the worker uses modules only through their services"
 type = "forbidden"
 source_modules = ["app.workers"]
 forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
     "app.modules.audit.repository",
     "app.modules.audit.models",
     "app.modules.auth.repository",

@@ -53,3 +53,13 @@ def test_relay_then_process(db: Connection, monkeypatch: pytest.MonkeyPatch) -> 
     assert tasks.process(str(event_id), str(lab)) == "skipped"
     assert handled == ["results.released"]
     assert db.execute(text("SELECT processed_at FROM outbox")).scalar() is not None
+
+
+def test_beat_sweeps_critical_alerts_every_minute_on_the_critical_queue() -> None:
+    sweep = jobs.get_celery().conf.beat_schedule["alerts-sweep"]
+    assert (sweep["task"], sweep["schedule"], sweep["options"]["queue"]) == (
+        jobs.ALERTS_TASK,
+        60.0,
+        jobs.CRITICAL,
+    )
+    assert jobs.ALERTS_TASK in jobs.get_celery().tasks

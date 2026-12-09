@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { CriticalBanner } from "@/features/alerts/components/critical-banner";
 import { pingSession } from "@/features/auth/api";
 import { useSignOut } from "@/features/auth/hooks";
 import { openAuthChannel } from "@/lib/auth/session-sync";
@@ -54,6 +55,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (!session) return null; // the SessionGate above guarantees a session
 
   const base = `/l/${session.lab.slug}`;
+  // Chief Scientists and the Manager receive critical alerts (FLOWS §6).
+  const alertRoles = session.user.roles.some(
+    (role) => role === "manager" || role === "chief_scientist",
+  );
   const destinations: MenuDestination[] = [
     { href: base, label: "Home", description: "Today at a glance" },
     { href: `${base}/patients`, label: "Patients", description: "Find or register a patient" },
@@ -90,8 +95,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: `${base}/staff`, label: "Staff", description: "People, roles and access" },
         ]
       : []),
-    ...(session.user.roles.some((role) => role === "manager" || role === "chief_scientist")
-      ? [{ href: `${base}/audit`, label: "Audit log", description: "Who did what, and when" }]
+    ...(alertRoles
+      ? [
+          {
+            href: `${base}/alerts`,
+            label: "Critical alerts",
+            description: "Critical results to acknowledge",
+          },
+          { href: `${base}/audit`, label: "Audit log", description: "Who did what, and when" },
+        ]
       : []),
   ];
   const roles = session.user.roles.map((role) => roleLabels[role]);
@@ -134,6 +146,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               </>
             }
           />
+        </div>
+        <div className="print:hidden">
+          <CriticalBanner lab={session.lab.slug} enabled={alertRoles} />
         </div>
         <main className="mx-auto max-w-[1440px] px-6 pt-12 pb-16 sm:px-10 print:p-0">
           <PageEnter>{children}</PageEnter>

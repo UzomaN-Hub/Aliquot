@@ -82,3 +82,15 @@ uv run celery -A app.workers beat -l info
 `--pool=solo` runs one job at a time in a single process. On Windows that's required, because Celery's default pool relies on a Unix feature (`fork`). On Render (Linux) the worker runs several processes.
 
 **Try it:** release a sample. The worker terminal shows `outbox.relay … succeeded: 1`, then `outbox.process … 'done'`.
+
+## 9. Timers that survive restarts: critical-alert escalation
+A critical alert must move on if nobody acknowledges it in 15 minutes (FLOWS §6, decision 045). The tempting way is a job scheduled 15 minutes ahead ("run this at 10:57"). But that timer lives only in Redis: restart Redis or lose the message, and the alert silently never escalates. For a critical potassium, that's unacceptable.
+
+We use **a deadline column plus a sweep** instead:
+- each open alert stores `next_escalation_at` in the database;
+- Beat runs `alerts.sweep` every 60 seconds on the `critical` queue;
+- the sweep asks for alerts past their deadline (a small partial index makes this instant), locks each one, checks again that it is still open and overdue, raises its level and sets the next deadline.
+
+If the worker is down for 10 minutes, the next sweep simply finds everything overdue and catches up. Nothing is lost, and the deadlines can be seen and tested (`app/modules/alerts/tests/test_alerts.py` moves a deadline into the past and runs the sweep).
+
+Where to look: `alerts/service.py` (`results_saved`, `escalate_due`, `acknowledge`), `core/jobs.py` (the `alerts-sweep` schedule), `workers/tasks.py` (`sweep_alerts`).

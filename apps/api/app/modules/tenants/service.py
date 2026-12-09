@@ -338,3 +338,15 @@ def _link_hours(settings: dict[str, Any]) -> int:
     if not isinstance(hours, int) or isinstance(hours, bool):
         return DEFAULT_LINK_EXPIRY_HOURS
     return min(max(hours, 1), 7 * 24)  # an hour to a week, whatever is stored
+
+
+# FLOWS §6: 15 minutes per level unless the lab sets otherwise.
+DEFAULT_ESCALATION_MINUTES = 15
+
+
+async def escalation_minutes(session: AsyncSession, lab_id: UUID) -> int:
+    lab = await repository.get_lab(session, lab_id)
+    minutes = (lab.settings if lab else {}).get("escalation_minutes", DEFAULT_ESCALATION_MINUTES)
+    if not isinstance(minutes, int) or isinstance(minutes, bool):
+        return DEFAULT_ESCALATION_MINUTES
+    return min(max(minutes, 5), 120)

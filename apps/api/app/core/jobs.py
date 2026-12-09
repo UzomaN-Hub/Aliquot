@@ -22,6 +22,7 @@ DEFAULT: Final = "default"
 
 RELAY_TASK: Final = "outbox.relay"
 PROCESS_TASK: Final = "outbox.process"
+ALERTS_TASK: Final = "alerts.sweep"
 
 # How often Beat sweeps for due events: the safety net when a nudge is lost, and the
 # clock that brings failed events back for another try.
@@ -59,7 +60,13 @@ def get_celery() -> Celery:
                 "task": RELAY_TASK,
                 "schedule": SWEEP_SECONDS,
                 "options": {"queue": CRITICAL, "expires": SWEEP_SECONDS},
-            }
+            },
+            # Critical alerts climb a level when nobody acknowledges in time (decision 045).
+            "alerts-sweep": {
+                "task": ALERTS_TASK,
+                "schedule": 60.0,
+                "options": {"queue": CRITICAL, "expires": 60.0},
+            },
         },
     )
     return app

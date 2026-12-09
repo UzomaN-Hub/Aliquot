@@ -22,8 +22,9 @@ export function useSaveResults(lab: string, sampleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: SaveBody) => saveResults(lab, sampleId, body, crypto.randomUUID()),
-    onSuccess: (sheet) => {
+    onSuccess: async (sheet) => {
       queryClient.setQueryData(resultKeys.sheet(lab, sampleId), sheet);
+      await queryClient.invalidateQueries({ queryKey: ["lab", lab, "alerts"] });
       return queryClient.invalidateQueries({ queryKey: ["lab", lab, "worklist"] });
     },
   });
@@ -38,6 +39,8 @@ function useSheetAction<V>(lab: string, sampleId: string, run: (values: V) => Pr
       queryClient.setQueryData(resultKeys.sheet(lab, sampleId), sheet);
       // A release or amendment starts a new report (decision 041).
       await queryClient.invalidateQueries({ queryKey: ["lab", lab, "reports", sampleId] });
+      // Saving can open or withdraw a critical alert (decision 045): refresh the banner.
+      await queryClient.invalidateQueries({ queryKey: ["lab", lab, "alerts"] });
       return queryClient.invalidateQueries({ queryKey: ["lab", lab, "worklist"] });
     },
   });

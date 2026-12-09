@@ -319,6 +319,7 @@ class BenchRequestInfo:
     clinical_details: str | None
     patient_id: UUID
     payment_settled: bool
+    doctor_id: UUID | None
 
 
 async def for_bench(session: AsyncSession, request_id: UUID) -> BenchRequestInfo:
@@ -344,6 +345,7 @@ def _bench_info(request: LabRequest) -> BenchRequestInfo:
         clinical_details=request.clinical_details,
         patient_id=request.patient_id,
         payment_settled=request.payment_status is not PaymentStatus.AWAITING,
+        doctor_id=request.doctor_id,
     )
 
 

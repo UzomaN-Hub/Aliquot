@@ -41,9 +41,9 @@
 
 ## 6. Critical value escalation (automatic)
 1. Critical result saved → WhatsApp to requesting doctor with an acknowledge link. SMS if WhatsApp fails.
-2. Not acknowledged in 15 min → Chief Scientist(s) of that section alerted; in-app banner for them.
+2. Not acknowledged in 15 min → Chief Scientist(s) of that section alerted; in-app banner for them. (Until a doctor can be reached by message, alerts start here; decision 045.)
 3. Still not acknowledged in another 15 min → Manager alerted.
-4. Any recipient acknowledges → escalation stops; who and when is logged.
+4. Any recipient acknowledges → escalation stops; who, when and how (e.g. "Phoned Dr Adeyemi") is logged. A value corrected so it's no longer critical withdraws its alert.
 5. Timings are a lab setting.
 
 ## 7. Patient gets results (public; decision 043)
