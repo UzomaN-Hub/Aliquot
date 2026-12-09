@@ -16,6 +16,7 @@ from app.modules.catalogue.schemas import (
     TestDetail,
     TestSummary,
     UpdateParameterRequest,
+    UpdateSpecimenRequest,
     UpdateTestRequest,
 )
 from app.modules.idempotency.dependencies import IdempotencyKey
@@ -49,6 +50,17 @@ async def update_test(
     key: IdempotencyKey,
 ) -> TestDetail | dict[str, Any]:
     return await service.update_test(claims, test_id, body, key, client_info(request))
+
+
+@router.patch("/specimens/{specimen_id}", summary="Rename a specimen or its container")
+async def update_specimen(
+    specimen_id: UUID,
+    body: UpdateSpecimenRequest,
+    request: Request,
+    claims: ManagerOnly,
+    key: IdempotencyKey,
+) -> SpecimenOut | dict[str, Any]:
+    return await service.update_specimen(claims, specimen_id, body, key, client_info(request))
 
 
 @router.patch("/parameters/{parameter_id}", summary="A result field's name, unit, decimals")

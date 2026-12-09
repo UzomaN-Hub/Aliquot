@@ -24,7 +24,7 @@ const created = {
   code: "BGRP",
   name: "Blood group and Hb",
   specimen: "Whole blood",
-  container: "EDTA (purple top)",
+  container: "EDTA tube",
   price_kobo: 300000,
   tat_minutes: 60,
   active: true,
@@ -78,7 +78,7 @@ describe("AddTest (decision 032)", () => {
     await user.type(screen.getAllByLabelText("Name")[0]!, "Blood group and Hb");
     await user.selectOptions(screen.getByLabelText("Specimen"), "new");
     await user.type(await screen.findByLabelText(/Specimen name/), "Whole blood");
-    await user.type(screen.getByLabelText(/Container/), "EDTA (purple top)");
+    await user.type(screen.getByLabelText(/Container/), "EDTA tube");
     await user.type(screen.getByLabelText(/Turnaround/), "60");
     await user.type(screen.getByLabelText(/Price/), "3000");
 
@@ -106,7 +106,7 @@ describe("AddTest (decision 032)", () => {
       name: "Blood group and Hb",
       tat_minutes: 60,
       price_kobo: 300000,
-      new_specimen: { name: "Whole blood", container: "EDTA (purple top)" },
+      new_specimen: { name: "Whole blood", container: "EDTA tube" },
       parameters: [
         { code: "HB", name: "Haemoglobin", value_type: "numeric", decimals: 1, unit: "g/dL" },
         {

@@ -46,6 +46,7 @@ from app.modules.catalogue.schemas import (
     TestDetail,
     TestSummary,
     UpdateParameterRequest,
+    UpdateSpecimenRequest,
     UpdateTestRequest,
 )
 from app.modules.idempotency import service as idempotency
@@ -748,3 +749,43 @@ async def entry_definitions(session: AsyncSession, test_ids: list[UUID]) -> list
         )
     out.sort(key=lambda t: t.code)
     return out
+
+
+async def update_specimen(
+    claims: AccessClaims,
+    specimen_id: UUID,
+    body: UpdateSpecimenRequest,
+    key: str | None,
+    client: "ClientInfo",
+) -> SpecimenOut | dict[str, Any]:
+    """The Manager names a specimen and its container as the lab's own tubes are
+    labelled (decision 048). Samples already taken keep the names they were made with."""
+
+    async def action() -> SpecimenOut:
+        row = await repository.get_specimen(session, specimen_id)
+        if row is None:
+            raise AppError(404, "specimen_not_found", "We couldn't find that specimen type.")
+        changes = {k: v.strip() for k, v in body.model_dump(exclude_unset=True).items() if v}
+        before = {k: getattr(row, k) for k, v in changes.items() if getattr(row, k) != v}
+        after = {k: changes[k] for k in before}
+        if after:
+            for field, value in after.items():
+                setattr(row, field, value)
+            await session.flush()
+            await _audit(
+                session,
+                claims,
+                client,
+                "catalogue.specimen_updated",
+                "specimen",
+                specimen_id,
+                before=before,
+                after=after,
+            )
+        return SpecimenOut(id=row.id, code=row.code, name=row.name, container=row.container)
+
+    fingerprint = request_hash(
+        ["specimen", str(specimen_id), body.model_dump(mode="json", exclude_unset=True)]
+    )
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
