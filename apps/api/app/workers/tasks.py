@@ -14,6 +14,7 @@ from uuid import UUID
 from celery import Celery
 
 from app.core import jobs
+from app.modules.alerts import service as alerts
 from app.modules.outbox import service as outbox
 from app.workers.handlers import handle
 
@@ -44,6 +45,12 @@ def process(event_id: str, lab_id: str) -> str:
     return run(outbox.process(UUID(event_id), UUID(lab_id), handle))
 
 
+def sweep_alerts() -> int:
+    """Move overdue critical alerts up a level (decision 045)."""
+    return run(alerts.escalate_due())
+
+
 def register(app: Celery) -> None:
     app.task(name=jobs.RELAY_TASK)(relay)
     app.task(name=jobs.PROCESS_TASK)(process)
+    app.task(name=jobs.ALERTS_TASK)(sweep_alerts)

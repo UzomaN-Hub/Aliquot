@@ -79,7 +79,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **verifications** — id, lab_id, sample_id, test_run_id or micro_report_id, kind (`preliminary`/`final`/`amendment`), verified_by, verified_at, comment, reason
 
 ## 9. Alerts
-- **critical_alerts** — id, lab_id, result_id, sample_id, doctor_id, status (`open`/`acknowledged`), level (1 doctor, 2 chief scientist, 3 manager), acknowledged_by_type/id, acknowledged_at, next_escalation_at
+- **critical_alerts** — id, lab_id, sample_id, result_id *(unique: one alert per result version)*, section, parameter_code, doctor_id, status (`open`/`acknowledged`/`withdrawn`), level (1 doctor, 2 chief scientist, 3 manager), raised_at, next_escalation_at, acknowledged_at, acknowledged_by, acknowledged_how, closed_at. Escalation sweep reads due alerts only through `critical_alerts_due` (decision 045)
 - **alert_deliveries** — lab_id, alert_id, level, channel (`whatsapp`/`sms`/`in_app`), recipient, status, provider_message_id, sent_at, error
 
 ## 10. Delivery
@@ -106,6 +106,7 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 | results | `(test_run_id, parameter_id) WHERE is_current` | Current values |
 | results | `(lab_id, patient via test_run, parameter_id, entered_at)` | Previous results / trends |
 | critical_alerts | `(next_escalation_at) WHERE status = 'open'` | Escalation sweep |
+| critical_alerts | `(lab_id, section, raised_at) WHERE status = 'open'` | Alerts page and banner |
 | outbox | `(available_at) WHERE processed_at IS NULL AND failed_at IS NULL` | Worker pickup |
 | result_links | unique `(token_hash)` | Public link open |
 | audit_log | `(lab_id, entity, entity_id, at)` per partition | One sample's history |

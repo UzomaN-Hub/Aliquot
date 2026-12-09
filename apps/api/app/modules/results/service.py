@@ -18,6 +18,7 @@ from app.core.db import lab_transaction
 from app.core.errors import AppError
 from app.core.ids import uuid7
 from app.core.security import AccessClaims
+from app.modules.alerts import service as alerts
 from app.modules.audit import service as audit
 from app.modules.audit.service import ActorType
 from app.modules.catalogue import service as catalogue
@@ -519,6 +520,30 @@ async def _apply(
     return changed, current
 
 
+async def _critical_alerts(
+    session: AsyncSession,
+    claims: AccessClaims,
+    sample: Any,
+    request: Any,
+    current: dict[UUID, Result],
+) -> None:
+    """A critical value opens an alert as it is saved; a corrected one withdraws it
+    (FLOWS §6, decision 045). Same transaction as the values."""
+    await alerts.results_saved(
+        session,
+        lab_id=claims.lab_id,
+        actor_id=claims.user_id,
+        sample_id=sample.id,
+        section=sample.section,
+        doctor_id=request.doctor_id,
+        criticals=[
+            (r.id, r.parameter_code)
+            for r in current.values()
+            if r.flag and r.flag.value in alerts.CRITICAL_FLAGS
+        ],
+    )
+
+
 def _stored(row: Result) -> str | None:
     return str(row.value_numeric) if row.value_numeric is not None else row.value_text
 
@@ -531,7 +556,7 @@ async def save(
     client: "ClientInfo",
 ) -> EntrySheet | dict[str, Any]:
     async def action() -> EntrySheet:
-        sample, _, patient, tests, runs, current = await _load(
+        sample, request, patient, tests, runs, current = await _load(
             session, claims, sample_id, lock=True
         )
         if sample.status not in ENTRY_STATUSES:
@@ -539,6 +564,7 @@ async def save(
         changed, current = await _apply(
             session, claims, sample.id, patient, tests, runs, current, body
         )
+        await _critical_alerts(session, claims, sample, request, current)
 
         complete = all(
             runs.get(t.id) is not None and runs[t.id].status is TestRunStatus.ENTERED for t in tests
@@ -683,18 +709,19 @@ async def amend(
     reason = body.reason.strip()
 
     async def action() -> EntrySheet:
-        sample, _, patient, tests, runs, current = await _load(
+        sample, request, patient, tests, runs, current = await _load(
             session, claims, sample_id, lock=True
         )
         if sample.status is not SampleStatus.RELEASED:
             raise AppError(
                 409, "not_released", "Only released results are amended. Edit these at the bench."
             )
-        changed, _ = await _apply(
+        changed, current = await _apply(
             session, claims, sample.id, patient, tests, runs, current, body, amend_reason=reason
         )
         if not changed:
             raise AppError(422, "no_change", "Nothing changed. Change a value to amend it.")
+        await _critical_alerts(session, claims, sample, request, current)
         await audit.record(
             session,
             lab_id=claims.lab_id,
@@ -717,3 +744,33 @@ async def amend(
     await outbox.nudge()
     await samples.announce(claims, out.section, out.sample_id, "sample.amended")
     return result
+
+
+# ── Critical alerts read their values from here (decision 045) ───────────
+@dataclass(frozen=True)
+class AlertValue:
+    name: str
+    value: str
+    unit: str | None
+    flag: str
+    is_current: bool
+
+
+async def alert_values(session: AsyncSession, result_ids: list[UUID]) -> dict[UUID, AlertValue]:
+    rows = await repository.by_ids(session, list(set(result_ids)))
+    return {
+        r.id: AlertValue(
+            name=r.parameter_name,
+            value=_stored_plain(r),
+            unit=r.unit,
+            flag=r.flag.value if r.flag else "",
+            is_current=r.is_current,
+        )
+        for r in rows
+    }
+
+
+def _stored_plain(row: Result) -> str:
+    if row.value_numeric is None:
+        return row.value_text or ""
+    return format(row.value_numeric.normalize(), "f")

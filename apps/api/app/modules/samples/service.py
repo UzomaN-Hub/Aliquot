@@ -704,3 +704,16 @@ async def audit_labels(
 async def id_for_barcode(session: AsyncSession, barcode: str) -> UUID | None:
     found = await repository.by_barcode(session, barcode.strip().upper())
     return found.id if found else None
+
+
+@dataclass(frozen=True)
+class AlertSample:
+    barcode: str
+    section: Section
+    request_id: UUID
+
+
+async def alert_samples(session: AsyncSession, sample_ids: list[UUID]) -> dict[UUID, AlertSample]:
+    """What the alerts page shows about each sample (decision 045)."""
+    rows = await repository.many(session, list(set(sample_ids)))
+    return {s.id: AlertSample(s.barcode, s.section, s.request_id) for s in rows}

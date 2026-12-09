@@ -78,3 +78,9 @@ async def replaced_values(session: AsyncSession, current: list[Result]) -> dict[
         .ext(distinct_on(Result.parameter_id))
     )
     return {row.parameter_id: row for row in rows}
+
+
+async def by_ids(session: AsyncSession, result_ids: list[UUID]) -> list[Result]:
+    if not result_ids:
+        return []
+    return list(await session.scalars(select(Result).where(Result.id.in_(result_ids))))

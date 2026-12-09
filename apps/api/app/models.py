@@ -4,6 +4,7 @@ Only Alembic and tests import this file. Application code imports a module's
 service, never another module's models (CLAUDE.md "Architecture").
 """
 
+from app.modules.alerts import models as alerts_models
 from app.modules.audit import models as audit_models
 from app.modules.auth import models as auth_models
 from app.modules.catalogue import models as catalogue_models
@@ -19,6 +20,7 @@ from app.modules.staff import models as staff_models
 from app.modules.tenants import models as tenants_models
 
 __all__ = [
+    "alerts_models",
     "audit_models",
     "auth_models",
     "catalogue_models",

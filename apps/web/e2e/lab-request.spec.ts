@@ -189,6 +189,22 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(amendedRow).toContainText("was 1.9");
   await expect(chief.getByText("Reason for amendment: Re-run on a fresh aliquot.")).toBeVisible();
 
+  // ── Critical alert (FLOWS §6, decision 045): the Chief Scientist acknowledges ─
+  await expect(
+    chief.getByText(/critical results? (is|are) waiting to be acknowledged/),
+  ).toBeVisible();
+  await chief.getByRole("link", { name: "Open alerts" }).click();
+  const alertRow = chief.getByRole("listitem", {
+    name: `Glucose (fasting) for OKONKWO, Emeka${run}`,
+  });
+  await expect(alertRow).toContainText("2.1"); // the amended value: still critical
+  await expect(alertRow).toContainText("With the Chief Scientists");
+  await alertRow.getByRole("button", { name: "Acknowledge" }).click();
+  await chief.getByRole("button", { name: "Phoned the requesting doctor" }).click();
+  await chief.getByRole("dialog").getByRole("button", { name: "Acknowledge" }).click();
+  await expect(chief.getByText(/Acknowledged: Glucose \(fasting\)/)).toBeVisible();
+  await chief.goBack();
+
   await chief.getByRole("link", { name: "← Verification" }).click();
   await expect(chief.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
   await office.close();
