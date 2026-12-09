@@ -149,7 +149,7 @@ def test_release_makes_a_final_report(
     pending = client.get(f"/v1/reports/sample/{sample_id}", headers=people["chief"]).json()
     assert (pending["items"], pending["pending"]) == ([], True)
 
-    assert _work(lab) == ["done"]
+    assert set(_work(lab)) == {"done"}  # the report (and any alert events)
 
     html = captured[0]
     assert "Final report" in html
@@ -196,7 +196,7 @@ def test_an_amendment_adds_an_amended_report_and_keeps_the_first(
     )
     assert amended.status_code == 200, amended.text
 
-    assert _work(lab) == ["done"]
+    assert set(_work(lab)) == {"done"}  # the report (and any alert events)
 
     html = captured[1]
     assert "Amended report" in html
@@ -339,7 +339,7 @@ def test_a_real_pdf_is_made(
     client: TestClient, db: Connection, lab: UUID, people: dict[str, dict[str, str]]
 ) -> None:
     _released(client, people, potassium="6.5")
-    assert _work(lab) == ["done"]
+    assert set(_work(lab)) == {"done"}  # the report (and any alert events)
     key, size = db.execute(text("SELECT storage_key, size_bytes FROM reports_pdf")).one()
     document = (Path(get_settings().storage_dir) / key).read_bytes()
     assert document.startswith(b"%PDF")
