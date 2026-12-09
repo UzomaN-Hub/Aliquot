@@ -102,3 +102,18 @@ export const addParameter = (lab: string, testId: string, body: NewParameterBody
       body,
     }),
   );
+
+export const updateSpecimen = (
+  lab: string,
+  id: string,
+  changes: { name?: string; container?: string },
+  key: string,
+) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/catalogue/specimens/${id}`, specimenSchema, {
+      method: "PATCH",
+      accessToken: token,
+      headers: { "Idempotency-Key": key },
+      body: changes,
+    }),
+  );

@@ -34,7 +34,7 @@ const summary = {
 };
 const detail = {
   ...summary,
-  container: "Plain or gel tube (red or yellow top)",
+  container: "Plain or serum-separator (gel) tube",
   parameters: [
     {
       id: K_ID,

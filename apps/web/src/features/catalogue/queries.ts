@@ -10,10 +10,11 @@ import {
   listTests,
   loadDefaults,
   replaceRanges,
-  updateParameter,
-  updateTest,
   type ParameterChanges,
   type TestChanges,
+  updateParameter,
+  updateSpecimen,
+  updateTest,
 } from "./api";
 import type { AddTestBody, NewParameterBody } from "./schemas";
 import type { Range, TestDetail } from "./schemas";
@@ -100,3 +101,13 @@ export const useAddParameter = (lab: string, testId: string) =>
   useTestEdit<NewParameterBody>(lab, testId, (values, key) =>
     addParameter(lab, testId, values, key),
   );
+
+/** Decision 048: the lab names its specimens and containers as its tubes are labelled. */
+export function useUpdateSpecimen(lab: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...changes }: { id: string; name: string; container: string }) =>
+      updateSpecimen(lab, id, changes, newIdempotencyKey()),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: catalogueKeys.all(lab) }),
+  });
+}

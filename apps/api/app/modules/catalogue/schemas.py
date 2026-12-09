@@ -96,6 +96,13 @@ class SpecimenOut(BaseModel):
     container: str
 
 
+class UpdateSpecimenRequest(BaseModel):
+    """Rename a specimen or its container to match the lab's own tubes (decision 048)."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    container: str | None = Field(default=None, min_length=1, max_length=100)
+
+
 class NewSpecimen(BaseModel):
     name: str = Field(min_length=1, max_length=100, description="e.g. Whole blood")
     container: str = Field(min_length=1, max_length=100, description="e.g. EDTA (purple top)")

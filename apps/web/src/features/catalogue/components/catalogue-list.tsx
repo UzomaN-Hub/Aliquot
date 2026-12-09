@@ -14,6 +14,7 @@ import { formatKobo } from "@/lib/format/money";
 import { useSessionStore } from "@/stores/session";
 
 import { newIdempotencyKey, useLoadDefaults, useTests } from "../queries";
+import { Specimens } from "./specimens";
 import type { TestSummary } from "../schemas";
 
 /**
@@ -100,6 +101,8 @@ export function CatalogueList() {
           </div>
         </section>
       ))}
+
+      {tests.isSuccess && all.length > 0 && <Specimens lab={lab} isManager={isManager} />}
     </div>
   );
 }

@@ -457,3 +457,35 @@ def test_an_added_test_can_be_requested_once_priced(
         "/v1/requests", json={"patient_id": patient["id"], "test_ids": [fbc["id"]]}, headers=desk
     )
     assert made.json()["amount_kobo"] == 500000
+
+
+# ── Containers named by what they are, renamed by the lab (decision 048) ──
+def test_default_containers_never_name_a_cap_colour() -> None:
+    colours = ("red", "yellow", "grey", "gray", "purple", "lavender", "green", "blue", "top")
+    for specimen in defaults.SPECIMENS:
+        words = specimen.container.lower().replace("(", " ").replace(")", " ").split()
+        assert not set(words) & set(colours), specimen.container
+
+
+def test_the_manager_renames_a_specimen_and_its_container(
+    client: TestClient, db: Connection, manager: dict[str, str], front_desk: dict[str, str]
+) -> None:
+    _load(client, manager)
+    edta = next(
+        s
+        for s in client.get("/v1/catalogue/specimens", headers=manager).json()
+        if s["code"] == "EDTA"
+    )
+    path = f"/v1/catalogue/specimens/{edta['id']}"
+    body = {"container": "K2 EDTA tube, 4 mL"}
+
+    assert client.patch(path, json=body, headers=front_desk).status_code == 403
+    renamed = client.patch(path, json=body, headers=manager | _key("rename"))
+
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["container"] == "K2 EDTA tube, 4 mL"
+    entry = db.execute(
+        text("SELECT before, after FROM audit_log WHERE action = 'catalogue.specimen_updated'")
+    ).one()
+    assert entry.before == {"container": "EDTA tube"}
+    assert entry.after == {"container": "K2 EDTA tube, 4 mL"}

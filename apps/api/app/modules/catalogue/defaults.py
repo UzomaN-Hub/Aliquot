@@ -72,10 +72,13 @@ class DefaultTest:
 
 M, F = RangeSex.MALE, RangeSex.FEMALE
 
+# Containers are named by what they contain, never by cap colour: the same colour
+# means different additives from different makers (green can be EDTA or lithium
+# heparin). Staff read the tube's label; the lab renames these to match its own tubes.
 SPECIMENS: tuple[DefaultSpecimen, ...] = (
-    DefaultSpecimen("SERUM", "Serum", "Plain or gel tube (red or yellow top)"),
-    DefaultSpecimen("FLUORIDE", "Fluoride plasma", "Fluoride oxalate tube (grey top)"),
-    DefaultSpecimen("EDTA", "EDTA whole blood", "EDTA tube (purple top)"),
+    DefaultSpecimen("SERUM", "Serum", "Plain or serum-separator (gel) tube"),
+    DefaultSpecimen("FLUORIDE", "Fluoride plasma", "Fluoride oxalate tube"),
+    DefaultSpecimen("EDTA", "EDTA whole blood", "EDTA tube"),
 )
 
 CHEM = Section.CHEM_PATH

@@ -150,7 +150,7 @@ export function AddTest() {
             </Field>
             <Field
               label="Container"
-              hint="e.g. EDTA (purple top)"
+              hint="What the tube contains, e.g. EDTA tube (not the cap colour)"
               error={errors.specimen_container?.message}
             >
               <Input autoComplete="off" {...register("specimen_container")} />
