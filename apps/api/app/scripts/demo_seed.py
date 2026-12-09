@@ -120,6 +120,19 @@ def _configure(staging: bool) -> None:
     os.environ.setdefault("TENANT_MODE", "path")
 
 
+def _act_as_app_role() -> None:
+    """Every transaction of the app's engine switches to `aliquot_app`. The owner
+    role skips row-level security, so without this "this lab's tests" would mean
+    every lab's tests (decision 049, found on staging)."""
+    from sqlalchemy import event
+
+    from app.core.db import get_engine
+
+    @event.listens_for(get_engine().sync_engine, "begin")
+    def _app_role(connection: Any) -> None:
+        connection.exec_driver_sql("SET LOCAL ROLE aliquot_app")
+
+
 async def _seed(slug: str, password: str, create: str | None) -> list[str]:
     # Imported here: settings are configured first (see _configure).
     from sqlalchemy import create_engine, text
@@ -141,6 +154,9 @@ async def _seed(slug: str, password: str, create: str | None) -> list[str]:
         ).scalar()
         if not able:
             sys.exit("Use the database OWNER URL (it must be able to write every lab's rows).")
+        # The services below must act as the app's own role, where row-level security
+        # keeps every query inside this lab, exactly as for a signed-in user.
+        session.execute(text("GRANT aliquot_app TO CURRENT_USER"))
         lab = (
             session.execute(
                 text("SELECT id, name, status FROM public_lab_by_slug(:slug)"), {"slug": slug}
@@ -237,38 +253,8 @@ async def _seed(slug: str, password: str, create: str | None) -> list[str]:
                 {"lab": lab_id},
             )
         }
-    # Prove the staff were really saved before going on (counts only: no names logged).
-    with owner.connect() as check:
-        who = check.execute(
-            text(
-                "SELECT current_user AS role, rolsuper, rolbypassrls FROM pg_roles "
-                "WHERE rolname = current_user"
-            )
-        ).one()
-        saved = check.execute(
-            text("SELECT count(*) FROM users WHERE lab_id = :lab"), {"lab": lab_id}
-        ).scalar()
-        print(f"[check] role={who.role} super={who.rolsuper} bypass={who.rolbypassrls} "
-              f"lab_staff={saved}")
     owner.dispose()
-    from app.core.db import lab_transaction as _lt
-    from app.core.db import transaction as _tx
-
-    async with _tx() as probe:
-        row = (
-            await probe.execute(
-                text(
-                    "SELECT current_user AS role, current_database() AS db, "
-                    "inet_server_port() AS port, (SELECT count(*) FROM users WHERE lab_id = :lab) AS n, "
-                    "(SELECT count(*) FROM users WHERE lab_id = :lab AND id = :uid) AS mine"
-                ),
-                {"lab": lab_id, "uid": claims["manager"].user_id},
-            )
-        ).one()
-        print(f"[check-app] role={row.role} db={row.db} port={row.port} n={row.n} mine={row.mine}")
-    async with _lt(lab_id) as probe:
-        n = (await probe.execute(text("SELECT count(*) FROM users"))).scalar()
-        print(f"[check-app-lab] users visible in lab transaction={n}")
+    _act_as_app_role()
 
     from app.modules.catalogue import service as catalogue
     from app.modules.catalogue.schemas import UpdateSpecimenRequest, UpdateTestRequest
