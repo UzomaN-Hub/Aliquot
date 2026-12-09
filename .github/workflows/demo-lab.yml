@@ -1,0 +1,63 @@
+# Demo lab on staging (decision 050): creates a fictional lab, or tops one up, with
+# staff, priced tests and patients whose samples sit in every state. Started by hand
+# from the Actions tab ("Run workflow"); never runs on its own.
+#
+# It writes to the staging database as its owner, using the same secret the deploy
+# uses, so nobody pastes a database address. The staff password comes from the
+# DEMO_PASSWORD secret: GitHub hides it in the log, and it never appears in this
+# public repository.
+name: Demo lab on staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "The lab's address (letters, numbers, hyphens)"
+        required: true
+        default: starklabs
+      name:
+        description: "The lab's name (used only when creating it)"
+        required: true
+        default: Stark Labs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-lab # one at a time
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: Create or top up the demo lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      MIGRATION_DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      # Inputs travel as environment variables, never pasted into the shell line,
+      # so no input can inject a command.
+      LAB_SLUG: ${{ inputs.slug }}
+      LAB_NAME: ${{ inputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv (with download cache)
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-python: true
+
+      - name: Install runtime dependencies only
+        run: uv sync --locked --no-dev
+
+      - name: Seed the demo lab
+        run: uv run python -m app.scripts.demo_seed --staging --lab "$LAB_SLUG" --create "$LAB_NAME"
