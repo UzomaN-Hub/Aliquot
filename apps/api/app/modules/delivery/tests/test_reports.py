@@ -327,7 +327,12 @@ def test_our_fonts_print_every_character_of_the_default_catalogue() -> None:
             *[p.unit or "" for p in test.parameters],
         ]
     ]
-    missing = {ch for word in words for ch in pdf.printable(word) if ord(ch) not in covered}
+    missing = {
+        ch
+        for word in words
+        for ch in pdf.printable(word)
+        if ord(ch) not in covered and ch not in pdf.SUPERSCRIPTS  # set as <sup> digits
+    }
     assert missing == set()
 
 
@@ -360,3 +365,10 @@ def _inflate(chunk: bytes) -> bytes:
         return zlib.decompress(chunk)
     except zlib.error:
         return b""
+
+
+def test_superscript_units_print_as_real_superscripts() -> None:
+    times = chr(0x00D7)  # the multiplication sign, as units spell it
+    assert str(pdf.unit_html(f"{times}10⁹/L")) == f"{times}10<sup>9</sup>/L"
+    assert str(pdf.unit_html(f"{times}10¹²/L")) == f"{times}10<sup>12</sup>/L"
+    assert str(pdf.unit_html("<b>")) == "&lt;b&gt;"  # still escaped

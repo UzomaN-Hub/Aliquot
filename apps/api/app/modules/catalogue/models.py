@@ -31,6 +31,12 @@ class Formula(StrEnum):
     ANION_GAP = "anion_gap"
     EGFR_CKD_EPI_2021 = "egfr_ckd_epi_2021"
     LDL_FRIEDEWALD = "ldl_friedewald"
+    # Haematology: absolute count = WBC times percentage / 100 (decision 047).
+    ABS_NEUTROPHILS = "abs_neutrophils"
+    ABS_LYMPHOCYTES = "abs_lymphocytes"
+    ABS_MONOCYTES = "abs_monocytes"
+    ABS_EOSINOPHILS = "abs_eosinophils"
+    ABS_BASOPHILS = "abs_basophils"
 
 
 class SpecimenType(Base):

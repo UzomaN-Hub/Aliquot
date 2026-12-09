@@ -72,6 +72,7 @@
   .calc { font-size: 7.5pt; color: var(--muted); }
   .was { display: block; font-size: 7.5pt; color: var(--muted); font-family: "Atkinson Hyperlegible Next", "DejaVu Sans", sans-serif;
          font-weight: 400; margin-top: 0.5mm; white-space: normal; }
+  td.unit sup { font-size: 70%; line-height: 0; }
   col.c-name { width: 38%; } col.c-value { width: 16%; } col.c-flag { width: 8%; }
   col.c-unit { width: 14%; } col.c-range { width: 24%; }
 
@@ -138,7 +139,7 @@ results show the value they replace and the reason.</p>
         <td class="value">{{ row.value }}
           {%- if row.was %}<span class="was">Amended, was {{ row.was }}</span>{% endif %}</td>
         <td class="flag{% if row.critical %} critical{% endif %}">{{ row.flag }}</td>
-        <td class="unit">{{ row.unit }}</td>
+        <td class="unit">{{ row.unit | unit }}</td>
         <td class="range">{{ row.range }}</td>
       </tr>
     {% endfor %}

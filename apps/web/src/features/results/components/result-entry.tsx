@@ -16,7 +16,14 @@ import { sectionLabels } from "@/lib/format/labels";
 import { formatAge, labToday } from "@/lib/format/patients";
 import { useSessionStore } from "@/stores/session";
 
-import { calculate, flagFor, parseNumber, rangeText, roundHalfUp } from "../clinical";
+import {
+  calculate,
+  differentialTotal,
+  flagFor,
+  parseNumber,
+  rangeText,
+  roundHalfUp,
+} from "../clinical";
 import { useAmend, useSaveResults, useSheet } from "../queries";
 import type { Sheet, SheetParameter } from "../schemas";
 
@@ -310,6 +317,7 @@ function EntryForm({
                 })}
               </tbody>
             </table>
+            <DifferentialTotal numbers={numbers} />
           </section>
         );
       })}
@@ -462,5 +470,20 @@ function Row({
         </tr>
       )}
     </>
+  );
+}
+
+/** Under the FBC: the differential's total as you type, so a slip shows before saving. */
+function DifferentialTotal({ numbers }: { numbers: Record<string, number> }) {
+  const found = differentialTotal(numbers);
+  if (!found) return null;
+  return (
+    <p
+      role={found.off ? "alert" : "status"}
+      className={found.off ? "text-body text-eosin-text" : "text-caption text-ink-muted"}
+    >
+      Differential total: <span className="font-mono">{found.total.toFixed(1)}%</span>
+      {found.off && ". It must total 100%: check the counts before saving."}
+    </p>
   );
 }

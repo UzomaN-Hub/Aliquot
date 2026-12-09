@@ -47,12 +47,47 @@ export function flagFor(value: number, range: RangeShown | null): ResultFlag | n
 
 export type Calculated = { value: number | null; note: string | null };
 
+/** Haematology (decision 047): absolute count = WBC × percentage / 100. */
+const ABSOLUTE_FROM: Record<string, [string, string]> = {
+  abs_neutrophils: ["NEUTP", "neutrophil"],
+  abs_lymphocytes: ["LYMPHP", "lymphocyte"],
+  abs_monocytes: ["MONOP", "monocyte"],
+  abs_eosinophils: ["EOSP", "eosinophil"],
+  abs_basophils: ["BASOP", "basophil"],
+};
+
+export const DIFFERENTIAL = ["NEUTP", "LYMPHP", "MONOP", "EOSP", "BASOP"] as const;
+
+/**
+ * The differential's total once all five percentages are typed (null before), and
+ * whether it is off: each is rounded to 0.1, so 99–101 is accepted, as on the server.
+ */
+export function differentialTotal(values: Record<string, number>): {
+  total: number;
+  off: boolean;
+} | null {
+  if (!DIFFERENTIAL.every((code) => values[code] !== undefined)) return null;
+  const total = DIFFERENTIAL.reduce((sum, code) => sum + (values[code] ?? 0), 0);
+  const rounded = Math.round(total * 10) / 10;
+  return { total: rounded, off: Math.abs(rounded - 100) > 1.0 };
+}
+
 export function calculate(
   formula: string,
   values: Record<string, number>,
   sex: string,
   ageYears: number,
 ): Calculated {
+  const absolute = ABSOLUTE_FROM[formula];
+  if (absolute) {
+    const [percentCode, cell] = absolute;
+    const wbc = values.WBC;
+    const percent = values[percentCode];
+    if (wbc === undefined || percent === undefined) {
+      return { value: null, note: `Needs the WBC and the ${cell} percentage.` };
+    }
+    return { value: (wbc * percent) / 100, note: null };
+  }
   if (formula === "anion_gap") {
     const { NA, CL, HCO3 } = values;
     if (NA === undefined || CL === undefined || HCO3 === undefined) {

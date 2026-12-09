@@ -128,7 +128,39 @@ def ldl_friedewald(values: dict[str, Decimal]) -> Calculated:
     return Calculated(values["CHOL"] - values["HDL"] - values["TG"] / Decimal("2.2"), None)
 
 
+# Haematology (decision 047): each absolute count from the WBC and its percentage.
+ABSOLUTE_FROM: dict[str, tuple[str, str]] = {
+    "abs_neutrophils": ("NEUTP", "neutrophil"),
+    "abs_lymphocytes": ("LYMPHP", "lymphocyte"),
+    "abs_monocytes": ("MONOP", "monocyte"),
+    "abs_eosinophils": ("EOSP", "eosinophil"),
+    "abs_basophils": ("BASOP", "basophil"),
+}
+DIFFERENTIAL = ("NEUTP", "LYMPHP", "MONOP", "EOSP", "BASOP")
+DIFFERENTIAL_TOLERANCE = Decimal("1.0")  # each % is rounded to 0.1, so allow 99 to 101
+
+
+def absolute_count(formula: str, values: dict[str, Decimal]) -> Calculated:
+    percent_code, cell = ABSOLUTE_FROM[formula]
+    if "WBC" not in values or percent_code not in values:
+        return Calculated(None, f"Needs the WBC and the {cell} percentage.")
+    return Calculated(values["WBC"] * values[percent_code] / Decimal(100), None)
+
+
+def differential_problem(values: dict[str, Decimal]) -> str | None:
+    """The five percentages describe the same 100 cells: when all are given they must
+    add up to 100 (within rounding). Partly entered is fine; it's checked once complete."""
+    if not all(code in values for code in DIFFERENTIAL):
+        return None
+    total = sum((values[code] for code in DIFFERENTIAL), Decimal(0))
+    if abs(total - 100) > DIFFERENTIAL_TOLERANCE:
+        return f"The differential adds up to {total.normalize():f}%. It must total 100%."
+    return None
+
+
 def calculate(formula: str, values: dict[str, Decimal], sex: str, age_years: int) -> Calculated:
+    if formula in ABSOLUTE_FROM:
+        return absolute_count(formula, values)
     if formula == "anion_gap":
         return anion_gap(values)
     if formula == "egfr_ckd_epi_2021":

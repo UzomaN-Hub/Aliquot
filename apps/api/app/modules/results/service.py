@@ -438,6 +438,22 @@ async def _apply(
                 continue  # unknown or calculated: never typed in
             typed[param.id] = _parse(param, value.value)
 
+        # Haematology: the differential percentages must total 100 once all are in
+        # (decision 047). Judged on the values as they will stand after this save.
+        standing_numbers = {
+            p.code: current[p.id].value_numeric
+            for p in test.parameters
+            if p.id in current and current[p.id].value_numeric is not None
+        }
+        standing_numbers.update(
+            {params[pid].code: number for pid, (number, _) in typed.items() if number is not None}
+        )
+        problem = clinical.differential_problem(
+            {k: v for k, v in standing_numbers.items() if v is not None}
+        )
+        if problem:
+            raise AppError(422, "differential_total", problem)
+
         run = runs.get(test.id)
         if run is None:
             run = TestRun(id=uuid7(), lab_id=claims.lab_id, sample_id=sample_id, test_id=test.id)

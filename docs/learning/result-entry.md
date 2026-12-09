@@ -62,3 +62,12 @@ A released result may already be in a doctor's hands, so a correction must be **
 - the test is marked `amended`, and the review shows "was 6.5" beside the new value.
 
 Entry and amendment run through the same function (`_apply` in `results/service.py`), so rounding, flags and calculated values can never differ between "entered" and "amended".
+
+## 9. Haematology: absolute counts and a differential that adds up (decision 047)
+**Absolute counts.** The analyzer gives the white cell count (WBC, ×10⁹/L) and each cell type as a percentage. Clinicians often need the absolute number: neutrophils = WBC × neutrophil % / 100. These are five more named formulas (`abs_neutrophils` … `abs_basophils`): calculated on the server (`results/clinical.py`), previewed in the browser (`results/clinical.ts`), and allowed by the database's CHECK list (migration 0023). As before, nothing calculated can be typed in.
+
+**The differential must total 100%.** The five percentages describe the same 100 white cells. When all five are in, `differential_problem` refuses a save that doesn't add up (with 1% slack for rounding). The entry screen shows the running total under the FBC as you type, so a counting slip is caught before saving.
+
+**Choices and text.** Blood group, genotype and the blood film use the catalogue's `choice` and `text` value types. A value not on the list is refused, the same as an unparseable number.
+
+Tests: `app/modules/results/tests/test_haematology.py` (worked examples and the API), `apps/web/src/features/results/clinical.test.ts`, `apps/web/e2e/lab-haematology.spec.ts`.

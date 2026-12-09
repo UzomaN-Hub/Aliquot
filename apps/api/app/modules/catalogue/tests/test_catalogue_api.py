@@ -21,7 +21,9 @@ from app.modules.catalogue.schemas import RangeIn
 from app.modules.catalogue.service import check_ranges
 from app.testing import enable_sections, make_lab, make_user, session_headers
 
-DEFAULT_CODES = ["EUCR", "LFT", "LIPID", "FBS", "RBS", "URIC"]
+CHEM_CODES = ["EUCR", "LFT", "LIPID", "FBS", "RBS", "URIC"]
+HAEM_CODES = ["FBC", "ESR", "FILM", "GROUP", "GENO"]  # decision 047
+DEFAULT_CODES = CHEM_CODES + HAEM_CODES
 ADULT = 6570
 
 
@@ -132,7 +134,7 @@ def test_only_the_labs_sections_are_copied(client: TestClient, db: Connection) -
     enable_sections(db, lab, "haematology")
     user = make_user(db, lab, "m@haem-only.example", roles=("manager",), sections=())
     headers = session_headers(db, lab, user, ("manager",))
-    assert _load(client, headers).json()["added"] == []  # no chem path here
+    assert _load(client, headers).json()["added"] == HAEM_CODES  # no chem path here
 
 
 def test_the_copied_eucr_is_complete_and_safe(client: TestClient, manager: dict[str, str]) -> None:
