@@ -72,11 +72,11 @@ async def count_since(
 
 # ── The audit log screen (PAGES 34, ROLES "View audit log", decision 044) ─
 AREAS: Final[dict[str, tuple[str, ...]]] = {
-    "results": ("result.", "report.", "result_link."),
+    "results": ("result.", "report.", "result_link.", "alert."),
     "samples": ("sample.",),
     "front_desk": ("patient.", "request.", "doctor."),
     "staff": ("staff.", "auth."),
-    "catalogue": ("catalogue.",),
+    "catalogue": ("catalogue.", "lab."),
 }
 _BENCH_AREAS: Final = ("results", "samples")  # what a Chief Scientist may see
 PAGE_SIZE: Final = 50
@@ -126,6 +126,14 @@ ACTION_LABELS: Final[dict[str, str]] = {
     "result_link.wrong_digits": "Wrong phone digits on a result link",
     "result_link.locked": "Result link paused (5 wrong tries)",
     "result_link.blocked": "Result link stopped (10 wrong tries)",
+    "alert.raised": "Critical alert raised",
+    "alert.escalated": "Critical alert moved up a level",
+    "alert.acknowledged": "Critical alert acknowledged",
+    "alert.withdrawn": "Critical alert withdrawn (value corrected)",
+    "catalogue.specimen_updated": "Renamed a specimen or container",
+    "lab.settings_updated": "Changed the lab's settings",
+    "lab.logo_changed": "Changed the logo",
+    "lab.logo_removed": "Removed the logo",
 }
 
 
