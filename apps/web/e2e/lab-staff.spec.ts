@@ -83,4 +83,15 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
     "That email and password don't match.",
   );
   await hers.close();
+
+  // ── The audit log has it, in plain words (PAGES 34, decision 044) ────────
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: /Audit log/ }).click();
+  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+  await page.getByLabel("Area").selectOption("staff");
+  await page.getByRole("button", { name: "Show" }).click();
+  const deactivation = page.getByRole("row").filter({ hasText: "Deactivated a staff member" });
+  await expect(deactivation.first()).toBeVisible();
+  await deactivation.first().getByRole("button", { name: "Details" }).click();
+  await expect(page.getByText("Left the lab").first()).toBeVisible();
 });

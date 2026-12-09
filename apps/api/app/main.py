@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
+from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.catalogue.router import router as catalogue_router
 from app.modules.delivery.router import public as result_links_router
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(results_router)
     app.include_router(delivery_router)
     app.include_router(result_links_router)
+    app.include_router(audit_router)
     return app
 
 
