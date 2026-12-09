@@ -41,7 +41,12 @@ def test_the_manager_sees_everything_in_plain_words(
     assert newest_first == sorted(newest_first, reverse=True)
 
     results_only = _audit(client, people["manager"], area="results").json()["items"]
-    assert {i["action"].split(".")[0] for i in results_only} <= {"result", "report", "result_link"}
+    assert {i["action"].split(".")[0] for i in results_only} <= {
+        "result",
+        "report",
+        "result_link",
+        "alert",
+    }
 
 
 def test_a_chief_scientist_sees_only_their_sections_samples(
@@ -112,3 +117,11 @@ def test_filters_by_barcode_date_and_person(
     mine = _audit(client, people["manager"], person=str(chief_id)).json()["items"]
     assert mine and len({i["who"] for i in mine}) == 1  # one person's actions only
     assert "Verified and released results" in [i["what"] for i in mine]
+
+
+def test_critical_alerts_are_in_the_results_area_for_chief_scientists(
+    client: TestClient, people: dict[str, dict[str, str]]
+) -> None:
+    _released(client, people, potassium="6.5")  # critical: an alert is raised
+    chief = _audit(client, people["chief"], area="results").json()["items"]
+    assert "Critical alert raised" in [i["what"] for i in chief]

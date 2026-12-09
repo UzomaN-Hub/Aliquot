@@ -26,8 +26,9 @@ RUN apt-get update \
       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
-# 2) Application code.
+# 2) Application code, and how it starts (start.sh: API, plus the worker on staging).
 COPY app ./app
+COPY start.sh ./start.sh
 
 ENV PATH="/app/.venv/bin:$PATH"
 # Fontconfig (used by the PDF engine) keeps a font cache; the app user has no home.
@@ -39,5 +40,5 @@ USER appuser
 
 EXPOSE 8000
 
-# Render sets $PORT; default 8000 locally.
-CMD ["sh", "-c", "exec fastapi run --host 0.0.0.0 --port ${PORT:-8000}"]
+# Render sets $PORT; default 8000 locally. start.sh also runs the worker on staging.
+CMD ["sh", "/app/start.sh"]

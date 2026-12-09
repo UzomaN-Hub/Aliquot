@@ -54,11 +54,51 @@ CONTAINERS = {  # by what they contain, never cap colour (decision 048)
 }
 
 
+# (key, full name, email name, role, sections). The key is how the scenarios refer to
+# each person. Every name is invented; emails use the reserved .example domain.
+DEMO_PEOPLE: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
+    ("manager", "Adaeze Nwankwo", "adaeze", "manager", ()),
+    ("chem_chief", "Babatunde Ojo", "babatunde", "chief_scientist", ("chem_path",)),
+    ("haem_chief", "Halima Sani", "halima", "chief_scientist", ("haematology",)),
+    ("micro_chief", "Chukwuma Eze", "chukwuma", "chief_scientist", ("microbiology",)),
+    ("chem", "Kemi Alade", "kemi", "lab_scientist", ("chem_path",)),
+    ("haem", "Ibrahim Danjuma", "ibrahim", "lab_scientist", ("haematology",)),
+    ("micro", "Ifeanyi Okeke", "ifeanyi", "lab_scientist", ("microbiology",)),
+    ("desk", "Grace Etim", "grace", "front_desk", ()),
+)
+TAVNIT_KEYS = {  # dev_db's Tavnit staff, by email name
+    "ifeoma": "manager",
+    "tunde": "chem_chief",
+    "amina": "haem_chief",
+    "emeka": "micro_chief",
+    "chidinma": "chem",
+    "musa": "haem",
+    "blessing": "desk",
+}
+
+
+def people_for(slug: str) -> list[tuple[str, str, str, str, tuple[str, ...]]]:
+    """(key, full name, email, role, sections) for this lab's demo staff."""
+    if slug == "tavnit":
+        from app.scripts.dev_db import STAFF
+
+        return [
+            (TAVNIT_KEYS[email.split("@")[0]], name, email, role, sections)
+            for name, email, role, sections in STAFF
+        ]
+    return [
+        (key, name, f"{local}@{slug}.example", role, sections)
+        for key, name, local, role, sections in DEMO_PEOPLE
+    ]
+
+
 def _configure(staging: bool) -> None:
     """Settings must be in place before any app module is imported."""
     if not staging:
         return
-    url = getpass.getpass("Staging database owner URL (Session pooler, postgresql+psycopg://…): ")
+    url = os.environ.get("MIGRATION_DATABASE_URL") or getpass.getpass(
+        "Staging database owner URL (Session pooler, postgresql+psycopg://…): "
+    )
     url = url.strip()
     if not url.startswith("postgresql+psycopg://"):
         sys.exit("The URL must start with postgresql+psycopg://")
@@ -80,7 +120,7 @@ def _configure(staging: bool) -> None:
     os.environ.setdefault("TENANT_MODE", "path")
 
 
-async def _seed(slug: str, password: str) -> list[str]:
+async def _seed(slug: str, password: str, create: str | None) -> list[str]:
     # Imported here: settings are configured first (see _configure).
     from sqlalchemy import create_engine, text
 
@@ -88,7 +128,6 @@ async def _seed(slug: str, password: str) -> list[str]:
     from app.core.ids import uuid7
     from app.core.security import AccessClaims, hash_password
     from app.modules.auth.service import ClientInfo
-    from app.scripts.dev_db import STAFF
 
     client = ClientInfo(ip=None, user_agent="demo_seed")
     notes: list[str] = []
@@ -107,15 +146,27 @@ async def _seed(slug: str, password: str) -> list[str]:
                 text("SELECT id, name, status FROM public_lab_by_slug(:slug)"), {"slug": slug}
             )
         ).first()
+        if lab is None and create:
+            session.execute(
+                text("INSERT INTO labs (id, name, slug) VALUES (:id, :name, :slug)"),
+                {"id": uuid7(), "name": create, "slug": slug},
+            )
+            notes.append(f"Created {create} at /l/{slug}.")
+            lab = (
+                session.execute(
+                    text("SELECT id, name, status FROM public_lab_by_slug(:slug)"),
+                    {"slug": slug},
+                )
+            ).first()
         if lab is None:
-            sys.exit(f"No lab at /l/{slug}. Create it in the console first.")
+            sys.exit(f"No lab at /l/{slug}. Create it in the console, or pass --create NAME.")
         if lab.status != "active":
             sys.exit(f"{lab.name} is {lab.status}. Reactivate it in the console first.")
         lab_id: UUID = lab.id
         session.execute(
             text("SELECT set_config('app.current_lab_id', :lab, true)"), {"lab": str(lab_id)}
         )
-        for section in ("chem_path", "haematology"):
+        for section in ("chem_path", "haematology", "microbiology"):
             session.execute(
                 text(
                     "INSERT INTO lab_sections (lab_id, section) VALUES (:lab, :section) "
@@ -125,7 +176,7 @@ async def _seed(slug: str, password: str) -> list[str]:
             )
         hashed = hash_password(password)
         claims: dict[str, AccessClaims] = {}
-        for full_name, email, role, sections in STAFF:
+        for key, full_name, email, role, sections in people_for(slug):
             found = (
                 session.execute(
                     text("SELECT id FROM users WHERE lab_id = :lab AND email = :email"),
@@ -172,7 +223,7 @@ async def _seed(slug: str, password: str) -> list[str]:
                         ),
                         {"lab": lab_id, "user": user_id, "section": section},
                     )
-            claims[email.split("@")[0]] = AccessClaims(
+            claims[key] = AccessClaims(
                 user_id=user_id,
                 lab_id=lab_id,
                 session_id=uuid7(),
@@ -191,7 +242,7 @@ async def _seed(slug: str, password: str) -> list[str]:
     from app.modules.catalogue import service as catalogue
     from app.modules.catalogue.schemas import UpdateSpecimenRequest, UpdateTestRequest
 
-    manager = claims["ifeoma"]
+    manager = claims["manager"]
     await catalogue.load_defaults(manager, None, client)
     for test in await catalogue.list_tests(manager):
         naira = PRICES_NAIRA.get(test.code)
@@ -206,6 +257,13 @@ async def _seed(slug: str, password: str) -> list[str]:
                 manager, specimen.id, UpdateSpecimenRequest(container=wanted), None, client
             )
     notes.append("Default tests loaded and priced; containers named by what they contain.")
+    from app.modules.tenants import service as tenants
+    from app.modules.tenants.schemas import LabSettingsUpdate
+
+    await tenants.update_lab_settings(
+        manager, LabSettingsUpdate(escalation_minutes=5), None, client
+    )
+    notes.append("Critical alerts move up a level after 5 minutes (a lab setting).")
 
     await _scenarios(claims, client, notes, existing)
     return notes
@@ -228,9 +286,9 @@ async def _scenarios(
     from app.modules.samples import service as samples
     from app.modules.samples.schemas import CollectRequest, RejectRequest
 
-    desk, manager = claims["blessing"], claims["ifeoma"]
-    chem, chem_chief = claims["chidinma"], claims["tunde"]
-    haem, haem_chief = claims["musa"], claims["amina"]
+    desk, manager = claims["desk"], claims["manager"]
+    chem, chem_chief = claims["chem"], claims["chem_chief"]
+    haem, haem_chief = claims["haem"], claims["haem_chief"]
     tests = {t.code: t.id for t in await catalogue.list_tests(manager)}
 
     async def doctor(name: str, phone: str, facility: str) -> UUID:
@@ -433,6 +491,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fill a lab with fictional demo data.")
     parser.add_argument("--staging", action="store_true", help="seed the staging database")
     parser.add_argument("--lab", default="tavnit", help="the lab's address (slug)")
+    parser.add_argument("--create", metavar="NAME", help="create the lab with this name if missing")
     args = parser.parse_args()
     _configure(args.staging)
 
@@ -440,15 +499,20 @@ def main() -> None:
 
     if not args.staging and get_settings().environment != "local":
         sys.exit("Without --staging this only runs with ENVIRONMENT=local.")
-    password = secrets.token_urlsafe(12)
+    given = os.environ.get("DEMO_PASSWORD")
+    if not given and os.environ.get("GITHUB_ACTIONS"):
+        # A password made here would be printed into a public Actions log.
+        sys.exit("Set the DEMO_PASSWORD repository secret first; no password was changed.")
+    password = given or secrets.token_urlsafe(12)
     loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
-    notes = asyncio.run(_seed(args.lab, password), loop_factory=loop_factory)
-
-    from app.scripts.dev_db import STAFF
+    notes = asyncio.run(_seed(args.lab, password, args.create), loop_factory=loop_factory)
 
     print("\n".join(notes))
-    print(f"\nStaff of /l/{args.lab} (one password for all, shown once, save it): {password}")
-    for full_name, email, role, sections in STAFF:
+    if given:
+        print(f"\nStaff of /l/{args.lab} use the password you set (DEMO_PASSWORD).")
+    else:
+        print(f"\nStaff of /l/{args.lab} (one password for all, shown once, save it): {password}")
+    for _key, full_name, email, role, sections in people_for(args.lab):
         where = f", {', '.join(sections)}" if sections else ""
         print(f"  {email:<32} {full_name} ({role}{where})")
     print("\nManagers and Chief Scientists set up two-step sign-in on their next sign-in.")

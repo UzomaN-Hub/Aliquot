@@ -32,9 +32,9 @@ export type AuditFilters = {
 };
 
 export const areaLabels: Record<AuditArea, string> = {
-  results: "Results and reports",
+  results: "Results, reports and alerts",
   samples: "Samples",
   front_desk: "Front desk",
   staff: "Staff and sign-in",
-  catalogue: "Catalogue",
+  catalogue: "Catalogue and settings",
 };
