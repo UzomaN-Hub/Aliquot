@@ -19,6 +19,7 @@ from app.core.errors import AppError
 from app.core.ids import uuid7
 from app.core.security import AccessClaims
 from app.modules.audit import repository
+from app.modules.audit.describe import describe
 from app.modules.audit.models import ActorType as ActorType  # re-exported for other modules
 from app.modules.audit.models import AuditEntry
 from app.modules.audit.schemas import AuditItem, AuditPage, AuditQuery
@@ -214,8 +215,8 @@ async def browse(claims: AccessClaims, query: AuditQuery) -> AuditPage:
                 what=_label(e.action),
                 entity=e.entity,
                 item=barcode or (user_items.get(e.entity_id) if e.entity_id else None),
-                before=e.before if manager else None,
-                after=e.after,
+                # A Chief Scientist sees what was done, not what it replaced (ROLES.md).
+                details=describe(e.action, e.before if manager else None, e.after, zone),
                 ip=str(e.ip) if manager and e.ip is not None else None,
             )
             for e, barcode in kept

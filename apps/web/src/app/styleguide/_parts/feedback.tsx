@@ -1,6 +1,6 @@
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { Flag } from "@/components/ui/flag";
+import { Flag, FlagKey } from "@/components/ui/flag";
 
 import { Section, Specimen, ThemePair } from "./specimen";
 
@@ -26,6 +26,9 @@ export function FlagSection() {
           <Flag flag="CH" />
           <Flag flag="CL" />
           <Flag flag="ABN" />
+        </Specimen>
+        <Specimen label="The key · once under a page's results">
+          <FlagKey />
         </Specimen>
         <Specimen label="In context · result rows">
           <table className="w-full max-w-lg text-body">

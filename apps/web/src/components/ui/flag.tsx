@@ -34,12 +34,27 @@ export function Flag({ flag, className }: { flag: ResultFlag; className?: string
   const { letters, arrow, spoken, className: tone } = flags[flag];
 
   return (
-    <span className={cn("inline-flex items-baseline gap-0.5 font-mono", tone, className)}>
+    <span
+      title={spoken}
+      className={cn("inline-flex items-baseline gap-0.5 font-mono", tone, className)}
+    >
       <span aria-hidden="true">
         {letters}
         {arrow}
       </span>
       <span className="sr-only">{spoken}</span>
     </span>
+  );
+}
+
+/** What the letters mean, once under a page's results (the printed report has the
+ *  same line). Staff asked "what is CH?" in the first full test. */
+export function FlagKey({ className }: { className?: string }) {
+  return (
+    <p className={cn("text-caption text-ink-muted", className)}>
+      Flags: <span className="font-mono">H</span> high · <span className="font-mono">L</span> low ·{" "}
+      <span className="font-mono">CH</span> critical high · <span className="font-mono">CL</span>{" "}
+      critical low · <span className="font-mono">ABN</span> abnormal
+    </p>
   );
 }

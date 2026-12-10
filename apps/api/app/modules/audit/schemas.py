@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -27,8 +27,9 @@ class AuditItem(BaseModel):
     what: str = Field(description="What happened, in plain words.")
     entity: str
     item: str | None = Field(description="Sample barcode or staff name, when there is one.")
-    before: dict[str, Any] | None
-    after: dict[str, Any] | None
+    details: list[str] = Field(
+        description="What changed, in plain sentences (decision 052). Never ids or raw data."
+    )
     ip: str | None
 
 

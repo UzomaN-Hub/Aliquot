@@ -37,6 +37,11 @@ def test_the_manager_sees_everything_in_plain_words(
     released = next(i for i in page["items"] if i["action"] == "result.released")
     assert released["who"] not in ("System", "Someone")  # a person, by name
     assert released["item"].endswith("-CP1")  # the sample's barcode
+    # Details in sentences (decision 052): no raw data, no ids.
+    details = [line for i in page["items"] for line in i["details"]]
+    assert "Critical values: K" in released["details"]
+    assert "Status: Results entered → Released" in details
+    assert not any("{" in line or "_id" in line for line in details)
     newest_first = [i["at"] for i in page["items"]]
     assert newest_first == sorted(newest_first, reverse=True)
 
@@ -57,7 +62,9 @@ def test_a_chief_scientist_sees_only_their_sections_samples(
     chem = _audit(client, people["chief"]).json()["items"]
     assert chem and all(i["entity"] == "sample" for i in chem)
     assert "Verified and released results" in [i["what"] for i in chem]
-    assert all(i["before"] is None and i["ip"] is None for i in chem)
+    # What was done, never what it replaced, and no IP addresses.
+    assert all(i["ip"] is None for i in chem)
+    assert not any("→" in line for i in chem for line in i["details"])
     assert _audit(client, people["haem_chief"]).json()["items"] == []  # other section
     assert _audit(client, people["chief"], area="staff").status_code == 403
     for who in ("chem", "desk"):
