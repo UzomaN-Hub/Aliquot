@@ -120,6 +120,19 @@ def _configure(staging: bool) -> None:
     os.environ.setdefault("TENANT_MODE", "path")
 
 
+def _act_as_app_role() -> None:
+    """Every transaction of the app's engine switches to `aliquot_app`. The owner
+    role skips row-level security, so without this "this lab's tests" would mean
+    every lab's tests (decision 049, found on staging)."""
+    from sqlalchemy import event
+
+    from app.core.db import get_engine
+
+    @event.listens_for(get_engine().sync_engine, "begin")
+    def _app_role(connection: Any) -> None:
+        connection.exec_driver_sql("SET LOCAL ROLE aliquot_app")
+
+
 async def _seed(slug: str, password: str, create: str | None) -> list[str]:
     # Imported here: settings are configured first (see _configure).
     from sqlalchemy import create_engine, text
@@ -141,6 +154,9 @@ async def _seed(slug: str, password: str, create: str | None) -> list[str]:
         ).scalar()
         if not able:
             sys.exit("Use the database OWNER URL (it must be able to write every lab's rows).")
+        # The services below must act as the app's own role, where row-level security
+        # keeps every query inside this lab, exactly as for a signed-in user.
+        session.execute(text("GRANT aliquot_app TO CURRENT_USER"))
         lab = (
             session.execute(
                 text("SELECT id, name, status FROM public_lab_by_slug(:slug)"), {"slug": slug}
@@ -238,6 +254,7 @@ async def _seed(slug: str, password: str, create: str | None) -> list[str]:
             )
         }
     owner.dispose()
+    _act_as_app_role()
 
     from app.modules.catalogue import service as catalogue
     from app.modules.catalogue.schemas import UpdateSpecimenRequest, UpdateTestRequest
