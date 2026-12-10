@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.requests.models import LabRequest, RequestItem
+from app.modules.requests.models import LabRequest, PaymentStatus, RequestItem
 
 # Every query runs inside a lab-scoped transaction: RLS adds the lab filter.
 
@@ -65,3 +65,16 @@ async def many(session: AsyncSession, request_ids: list[UUID]) -> list[LabReques
     if not request_ids:
         return []
     return list(await session.scalars(select(LabRequest).where(LabRequest.id.in_(request_ids))))
+
+
+async def awaiting_payment(session: AsyncSession, limit: int) -> list[LabRequest]:
+    """Requests not yet paid (and not allowed to pay later), oldest first
+    (requests_awaiting_payment_idx). Front Desk's Home, decision 053."""
+    return list(
+        await session.scalars(
+            select(LabRequest)
+            .where(LabRequest.payment_status == PaymentStatus.AWAITING)
+            .order_by(LabRequest.created_at)
+            .limit(limit)
+        )
+    )

@@ -717,3 +717,31 @@ async def alert_samples(session: AsyncSession, sample_ids: list[UUID]) -> dict[U
     """What the alerts page shows about each sample (decision 045)."""
     rows = await repository.many(session, list(set(sample_ids)))
     return {s.id: AlertSample(s.barcode, s.section, s.request_id) for s in rows}
+
+
+# ── Front Desk's Home (PAGES 9, decision 053) ────────────────────────────
+@dataclass(frozen=True)
+class HomeSample:
+    id: UUID
+    barcode: str
+    request_id: UUID
+    section: Section
+    tests: list[str]
+    at: datetime  # released at, or made at (waiting to be collected)
+
+
+async def released_since(session: AsyncSession, since: datetime, limit: int) -> list[HomeSample]:
+    """Results ready to give out: released since `since`, newest first."""
+    rows = await repository.released_since(session, since, limit)
+    codes = await repository.test_codes(session, [s.id for s, _ in rows])
+    return [HomeSample(s.id, s.barcode, s.request_id, s.section, codes[s.id], at) for s, at in rows]
+
+
+async def awaiting_collection(session: AsyncSession, limit: int) -> list[HomeSample]:
+    """Samples still to be taken from the patient, oldest first."""
+    rows = await repository.awaiting_collection(session, limit)
+    codes = await repository.test_codes(session, [s.id for s in rows])
+    return [
+        HomeSample(s.id, s.barcode, s.request_id, s.section, codes[s.id], s.created_at)
+        for s in rows
+    ]

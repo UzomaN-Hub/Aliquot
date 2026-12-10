@@ -229,6 +229,16 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   const linkText = await page.getByLabel("Patient result link").textContent();
   expect(linkText).toContain("/r#");
   await page.keyboard.press("Escape");
+
+  // ── Front Desk's Home lists it (PAGES 9, decision 053) ───────────────────
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }).click();
+  const ready = page
+    .getByRole("region", { name: /^Results ready to give out/ })
+    .getByRole("listitem", { name: new RegExp(`OKONKWO, Emeka${run}`) });
+  await expect(ready.getByRole("link", { name: "Print report" })).toBeVisible();
+  await expect(ready.getByText(/Link made/)).toBeVisible(); // the link just made
+  await ready.getByRole("link", { name: `OKONKWO, Emeka${run}` }).click(); // back to the request
+
   const patient = await page.context().browser()!.newPage(); // the patient's own phone
   await patient.goto(linkText!.trim());
   await expect(patient.getByRole("heading", { name: "Your results." })).toBeVisible();

@@ -686,3 +686,8 @@ async def patient_pdf(grant_token: str, client: "ClientInfo") -> ReportFile:
         sample = await samples.for_report(session, link.sample_id)
         request = await requests.for_report(session, sample.request_id)
     return ReportFile(content=content, filename=f"result-{request.lab_no}.pdf")
+
+
+async def live_patient_links(session: AsyncSession, sample_ids: list[UUID]) -> dict[UUID, datetime]:
+    """When each sample's working patient link was made (Front Desk's Home, decision 053)."""
+    return await repository.live_patient_links(session, sample_ids, datetime.now(UTC))

@@ -84,3 +84,23 @@ async def revoke_live(
 async def add_link(session: AsyncSession, row: ResultLink) -> None:
     session.add(row)
     await session.flush()
+
+
+async def live_patient_links(
+    session: AsyncSession, sample_ids: list[UUID], now: datetime
+) -> dict[UUID, datetime]:
+    """When each sample's working patient link was made, if it has one
+    (result_links_live_idx). Front Desk's Home, decision 053."""
+    if not sample_ids:
+        return {}
+    rows = await session.execute(
+        select(ResultLink.sample_id, func.max(ResultLink.created_at))
+        .where(
+            ResultLink.sample_id.in_(sample_ids),
+            ResultLink.audience == LinkAudience.PATIENT,
+            ResultLink.revoked_at.is_(None),
+            ResultLink.expires_at > now,
+        )
+        .group_by(ResultLink.sample_id)
+    )
+    return {sample_id: made for sample_id, made in rows}

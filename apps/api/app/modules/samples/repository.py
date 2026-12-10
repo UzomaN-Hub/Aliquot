@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -131,3 +132,42 @@ async def many(session: AsyncSession, sample_ids: list[UUID]) -> list[Sample]:
     if not sample_ids:
         return []
     return list(await session.scalars(select(Sample).where(Sample.id.in_(sample_ids))))
+
+
+# ── Front Desk's Home (PAGES 9, decision 053) ────────────────────────────
+async def released_since(
+    session: AsyncSession, since: datetime, limit: int
+) -> list[tuple[Sample, datetime]]:
+    """Released samples, newest release first, with when they were released
+    (sample_events_released_idx). An amended sample released again appears once."""
+    rows = await session.execute(
+        select(Sample, SampleEvent.at)
+        .join(SampleEvent, SampleEvent.sample_id == Sample.id)
+        .where(
+            SampleEvent.to_status == SampleStatus.RELEASED,
+            SampleEvent.at >= since,
+            Sample.status == SampleStatus.RELEASED,
+        )
+        .order_by(SampleEvent.at.desc())
+        .limit(limit * 2)  # room for repeat releases, removed below
+    )
+    seen: set[UUID] = set()
+    found: list[tuple[Sample, datetime]] = []
+    for sample, at in rows:
+        if sample.id not in seen:
+            seen.add(sample.id)
+            found.append((sample, at))
+    return found[:limit]
+
+
+async def awaiting_collection(session: AsyncSession, limit: int) -> list[Sample]:
+    """Samples still to be taken from the patient, oldest first
+    (samples_awaiting_collection_idx)."""
+    return list(
+        await session.scalars(
+            select(Sample)
+            .where(Sample.status == SampleStatus.AWAITING_COLLECTION)
+            .order_by(Sample.created_at)
+            .limit(limit)
+        )
+    )
