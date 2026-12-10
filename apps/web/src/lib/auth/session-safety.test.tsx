@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { keepPresence, stillOpen } from "./open-tabs";
 import { announce, openAuthChannel, recordActivity, type AuthMessage } from "./session-sync";
 import { IDLE_LIMIT_MS, useIdleTimeout } from "./use-idle-timeout";
 
@@ -89,5 +90,38 @@ describe("tabs in step (decision 030)", () => {
     expect(heard).toEqual([]);
     otherLab.close();
     channel.close();
+  });
+});
+
+describe("closing every tab signs out (decision 051)", () => {
+  beforeEach(() => window.sessionStorage.clear());
+
+  it("nobody open and no reload: the lab was closed", async () => {
+    await expect(stillOpen("lab:tavnit")).resolves.toBe(false);
+  });
+
+  it("another tab of the lab answers", async () => {
+    const stop = keepPresence("lab:tavnit"); // the other, still-open tab
+    await expect(stillOpen("lab:tavnit")).resolves.toBe(true);
+    stop();
+  });
+
+  it("another lab's open tab doesn't count", async () => {
+    const stop = keepPresence("lab:other");
+    await expect(stillOpen("lab:tavnit")).resolves.toBe(false);
+    stop();
+  });
+
+  it("this tab reloading counts, however often the page asks", async () => {
+    const stop = keepPresence("lab:tavnit");
+    window.dispatchEvent(new Event("pagehide")); // the reload leaving
+    stop();
+    await expect(stillOpen("lab:tavnit")).resolves.toBe(true);
+    await expect(stillOpen("lab:tavnit")).resolves.toBe(true);
+  });
+
+  it("a tab closed a while ago and reopened doesn't count", async () => {
+    window.sessionStorage.setItem("aliquot-tab-left:lab:tavnit", String(Date.now() - 60_000));
+    await expect(stillOpen("lab:tavnit")).resolves.toBe(false);
   });
 });

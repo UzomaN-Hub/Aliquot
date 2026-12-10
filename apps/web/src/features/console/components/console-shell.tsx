@@ -10,6 +10,7 @@ import { PageEnter } from "@/components/patterns/page-enter";
 import { TopBar } from "@/components/patterns/top-bar";
 import { Wordmark } from "@/components/patterns/wordmark";
 import { Button } from "@/components/ui/button";
+import { keepPresence, stillOpen } from "@/lib/auth/open-tabs";
 import { announce, openAuthChannel, type SignOutReason } from "@/lib/auth/session-sync";
 import { useIdleTimeout } from "@/lib/auth/use-idle-timeout";
 import { firstName } from "@/lib/format/labels";
@@ -52,12 +53,16 @@ export function ConsoleShell({
       }
       queryClient.clear();
       clearSession();
-      router.replace(
+      // A full page load: nothing typed or fetched stays in memory (decision 051).
+      window.location.replace(
         `/console/sign-in?signed_out=${message.reason === "idle" ? "idle" : "elsewhere"}`,
       );
     });
     return channel.close;
-  }, [adminId, queryClient, clearSession, router]);
+  }, [adminId, queryClient, clearSession]);
+
+  // Answers a new tab asking "is the console still open?" (decision 051).
+  useEffect(() => (session ? keepPresence("console") : undefined), [session]);
 
   const idle = useIdleTimeout({
     scope: "console",
@@ -68,9 +73,16 @@ export function ConsoleShell({
   useEffect(() => {
     if (session) return;
     let cancelled = false;
-    refreshConsole()
+    stillOpen("console")
+      .then(async (open) => {
+        if (open) return refreshConsole();
+        // Every console tab was closed: end it on the server too (decision 051).
+        await signOutConsole().catch(() => {});
+        if (!cancelled) window.location.replace("/console/sign-in");
+        return undefined;
+      })
       .then((restored) => {
-        if (cancelled) return;
+        if (cancelled || restored === undefined) return;
         if (restored) setSession(restored);
         else router.replace("/console/sign-in");
       })
@@ -113,7 +125,7 @@ export function ConsoleShell({
       queryClient.clear();
       clearSession();
       announce("console", { type: "signed-out", reason });
-      router.replace(`/console/sign-in${reason === "idle" ? "?signed_out=idle" : ""}`);
+      window.location.replace(`/console/sign-in${reason === "idle" ? "?signed_out=idle" : ""}`);
     }
   }
 
@@ -125,12 +137,12 @@ export function ConsoleShell({
       description: "Add a lab and its first Manager",
     },
     { href: "/console/team", label: "Platform team", description: "Super-admins and invites" },
-    {
-      href: "/console/account",
-      label: "My account",
-      description: "Password, two-step sign-in, recovery codes, devices",
-    },
   ];
+  const account = {
+    href: "/console/account",
+    label: "My account",
+    description: "Password, two-step sign-in, recovery codes, devices",
+  };
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -161,6 +173,7 @@ export function ConsoleShell({
                 email={session.admin.email}
                 detail={`Super-admin · ${platformName}`}
                 destinations={destinations}
+                account={account}
                 onSignOut={() => void signOut("user")}
                 signingOut={signingOut}
               />

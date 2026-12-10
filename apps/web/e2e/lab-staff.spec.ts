@@ -85,8 +85,10 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
   await hers.close();
 
   // ── The audit log has it, in plain words (PAGES 34, decision 044) ────────
-  await page.getByRole("button", { name: "Open menu" }).click();
-  await page.getByRole("menuitem", { name: /Audit log/ }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Audit log" })
+    .click();
   await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
   await page.getByLabel("Area").selectOption("staff");
   await page.getByRole("button", { name: "Show" }).click();
@@ -96,8 +98,10 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
   await expect(page.getByText("Left the lab").first()).toBeVisible();
 
   // ── Settings (PAGES 32, decision 046): the Manager changes alert timing ──
-  await page.getByRole("button", { name: "Open menu" }).click();
-  await page.getByRole("menuitem", { name: /Settings/ }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Settings" })
+    .click();
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
   const timing = page.getByLabel("Critical alert moves on after (minutes)");
   await timing.fill("200");

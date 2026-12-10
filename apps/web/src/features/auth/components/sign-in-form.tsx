@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 
@@ -34,7 +35,8 @@ type Stage =
   | { kind: "code"; step: TwoStep }
   | { kind: "recovery"; step: TwoStep }
   | { kind: "codes"; codes: string[]; email: string }
-  | { kind: "recovered"; left: number };
+  | { kind: "recovered"; left: number }
+  | { kind: "opening" };
 
 /**
  * Staff sign-in (FLOWS.md §10). Errors show on blur or submit, never while typing.
@@ -54,7 +56,10 @@ export function SignInForm({ lab, labName }: { lab: string; labName: string }) {
   const restart = () => setStage({ kind: "password" });
 
   function open() {
-    setOpening(true); // keep the button busy until the next page takes over
+    setOpening(true);
+    // Unmount the form: the password, code or recovery codes must not stay in the
+    // page React keeps in memory after it is left (decision 051).
+    setStage({ kind: "opening" });
     const signedIn = useSessionStore.getState().session;
     // A tab still showing someone else's session reloads into this one (decision 030).
     if (signedIn) announce(`lab:${lab}`, { type: "signed-in", userId: signedIn.user.id });
@@ -124,6 +129,18 @@ export function SignInForm({ lab, labName }: { lab: string; labName: string }) {
               doneSize="xl"
             />
           </div>
+        </>
+      );
+    case "opening":
+      // Also what Back shows while still signed in: React keeps this page in memory.
+      return (
+        <>
+          <AuthTitle lead="Opening" accent={`${labName}…`} />
+          <AuthLead>
+            <Link href={`/l/${lab}`} className="underline underline-offset-4">
+              Go to {labName}
+            </Link>
+          </AuthLead>
         </>
       );
     case "recovered":

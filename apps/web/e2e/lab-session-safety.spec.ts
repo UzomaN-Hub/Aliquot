@@ -51,3 +51,37 @@ test("fifteen quiet minutes sign out, with the reason", async ({ page }) => {
   await expect(page).toHaveURL(/\/l\/tavnit\/sign-in\?signed_out=idle$/, { timeout: 10_000 });
   await expect(page.getByText(/signed out after 15 minutes without activity/)).toBeVisible();
 });
+
+test("signing out leaves nothing typed on the sign-in page (decision 051)", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/l\/tavnit\/sign-in$/);
+  await expect(page.getByLabel("Email")).toHaveValue("");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
+});
+
+test("closing every tab signs out: reopening from History asks again", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
+  await page.goto("/l/tavnit/patients"); // a full page load in the same tab is fine
+  await expect(page.getByRole("heading", { name: "Patients" })).toBeVisible();
+  await page.close(); // the last tab of the lab
+
+  const reopened = await context.newPage(); // what History does: a fresh tab
+  await reopened.goto("/l/tavnit/patients");
+  await expect(reopened).toHaveURL(/\/l\/tavnit\/sign-in$/);
+  // Ended on the server too: the cookie left in the browser opens nothing.
+  await reopened.goto("/l/tavnit/patients");
+  await expect(reopened).toHaveURL(/\/l\/tavnit\/sign-in/);
+});
+
+test("the menu holds only you, the theme and Sign out on a laptop", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Patients/ })).toHaveCount(0);
+});
