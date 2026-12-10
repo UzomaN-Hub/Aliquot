@@ -62,7 +62,7 @@
 07:00 each day → Manager and Chief Scientists receive yesterday's numbers: received, released, rejected (reasons), criticals and acknowledgement times, turnaround breaches.
 
 ## 10. Account flows (all staff)
-Sign in · forgot password (email link, 1 h) · set password from invite · change password · sign out. Session ends after 15 minutes without activity (a warning at 14, "Stay signed in"), when the browser closes, and in every tab at once when one tab signs out; unsaved entries are kept through re-sign-in (decision 030).
+Sign in · forgot password (email link, 1 h) · set password from invite · change password · sign out. Session ends after 15 minutes without activity (a warning at 14, "Stay signed in"), when the browser closes or every tab of the lab is closed (decision 051), and in every tab at once when one tab signs out; unsaved entries are kept through re-sign-in (decision 030). Leaving the app is a full page load, so nothing typed or fetched stays in the browser's memory.
 
 ## 11. Staff member leaves (Manager; decision 025)
 1. Staff → person → **Deactivate**, with a reason (e.g. "Left the lab"). A confirm dialog says what happens next.

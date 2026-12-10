@@ -38,14 +38,14 @@ export function TopBar({
         <Link href={home} className="group flex items-baseline gap-2.5 leading-none">
           {wordmark}
         </Link>
-        <nav aria-label="Main" className="hidden h-full md:block">
+        <nav aria-label="Main" className="hidden h-full lg:block">
           <ul className="flex h-full items-stretch gap-7">
             {items.map((item) => {
               const current =
                 (item.exact ? pathname === item.href : under(pathname, item.href)) ||
                 (item.also ?? []).some((base) => under(pathname, base));
               return (
-                <li key={item.href} className="flex">
+                <li key={item.href} className="flex whitespace-nowrap">
                   <Link
                     href={item.href}
                     aria-current={current ? "page" : undefined}

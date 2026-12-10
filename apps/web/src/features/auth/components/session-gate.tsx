@@ -6,7 +6,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useSessionStore } from "@/stores/session";
 
-import { refreshSession } from "../api";
+import { stillOpen } from "@/lib/auth/open-tabs";
+
+import { refreshSession, signOut } from "../api";
 
 /**
  * Guards the signed-in lab app. The access token lives only in memory, so after a
@@ -16,6 +18,11 @@ import { refreshSession } from "../api";
  *
  * The cookie is scoped to /api/v1/auth, so the server can't see it on page
  * requests; this check runs in the browser (decision 013).
+ *
+ * Before using the cookie it checks the lab is still open in this tab or another
+ * one: reopening it from History after closing every tab signs out (decision 051).
+ * Leaving the app is always a full page load, so nothing typed or fetched (React
+ * keeps visited pages alive in memory) survives into the sign-in page.
  */
 export function SessionGate({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
   const { lab } = useParams<{ lab: string }>();
@@ -33,12 +40,21 @@ export function SessionGate({ fallback, children }: { fallback: ReactNode; child
       // The session was just ended here or in another tab: straight to sign-in, saying
       // why. Never refresh: that's how a just-ended session could come back.
       const reason = ended === "user" ? "" : `?signed_out=${ended}`;
-      router.replace(`/l/${lab}/sign-in${reason}`);
+      window.location.replace(`/l/${lab}/sign-in${reason}`);
       return;
     }
     let cancelled = false;
-    refreshSession(lab)
+    stillOpen(`lab:${lab}`)
+      .then(async (open) => {
+        if (open) return refreshSession(lab);
+        // Every tab was closed (or this browser never signed in): end any session on
+        // the server too, then sign in again. No message: the two can't be told apart.
+        await signOut(lab).catch(() => {});
+        if (!cancelled) window.location.replace(`/l/${lab}/sign-in`);
+        return undefined;
+      })
       .then((restored) => {
+        if (cancelled || restored === undefined) return;
         if (cancelled) return;
         if (restored) setSession(restored);
         else router.replace(`/l/${lab}/sign-in`);

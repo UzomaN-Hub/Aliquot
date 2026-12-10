@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 
@@ -35,10 +36,26 @@ import {
 export function ConsoleSignIn() {
   const [step, setStep] = useState<SignInStep | null>(null);
   const [recovering, setRecovering] = useState(false);
+  const [opening, setOpening] = useState(false);
   const restart = () => {
     setStep(null);
     setRecovering(false);
+    setOpening(false);
   };
+  // Signed in: unmount the form so no code stays in the page React keeps in memory
+  // (decision 051). Also what Back shows while still signed in.
+  if (opening) {
+    return (
+      <>
+        <AuthTitle lead="Opening the" accent="console…" />
+        <AuthLead>
+          <Link href="/console" className="underline underline-offset-4">
+            Go to the console
+          </Link>
+        </AuthLead>
+      </>
+    );
+  }
   if (!step) return <PasswordStep onNext={setStep} />;
   if (recovering) {
     return (
@@ -46,10 +63,18 @@ export function ConsoleSignIn() {
         challenge={step.challenge}
         onRestart={restart}
         onBack={() => setRecovering(false)}
+        onOpen={() => setOpening(true)}
       />
     );
   }
-  return <CodeStep step={step} onRestart={restart} onRecover={() => setRecovering(true)} />;
+  return (
+    <CodeStep
+      step={step}
+      onRestart={restart}
+      onRecover={() => setRecovering(true)}
+      onOpen={() => setOpening(true)}
+    />
+  );
 }
 
 function PasswordStep({ onNext }: { onNext: (step: SignInStep) => void }) {
@@ -138,10 +163,12 @@ function CodeStep({
   step,
   onRestart,
   onRecover,
+  onOpen,
 }: {
   step: SignInStep;
   onRestart: () => void;
   onRecover: () => void;
+  onOpen: () => void;
 }) {
   const router = useRouter();
   const setSession = useConsoleSession((state) => state.setSession);
@@ -167,6 +194,7 @@ function CodeStep({
       setSession(session);
       announce("console", { type: "signed-in", userId: session.admin.id });
       setRedirecting(true);
+      onOpen();
       router.replace("/console");
     } catch (error) {
       const apiError = toApiError(error);
@@ -262,10 +290,12 @@ function RecoveryStep({
   challenge,
   onRestart,
   onBack,
+  onOpen,
 }: {
   challenge: string;
   onRestart: () => void;
   onBack: () => void;
+  onOpen: () => void;
 }) {
   const router = useRouter();
   const setSession = useConsoleSession((state) => state.setSession);
@@ -290,6 +320,7 @@ function RecoveryStep({
       setSession(session);
       announce("console", { type: "signed-in", userId: session.admin.id });
       setRedirecting(true);
+      onOpen();
       // Straight to My account: the phone may be gone, and that's where it's fixed.
       router.replace("/console/account");
     } catch (error) {
@@ -351,12 +382,14 @@ function RecoveryStep({
 /** Why they're back at sign-in, when it wasn't their own click (decision 030). */
 function SignedOutNotice() {
   const reason = useSearchParams().get("signed_out");
-  if (reason !== "idle" && reason !== "elsewhere") return null;
+  const text: Record<string, string> = {
+    idle: "You were signed out after 15 minutes without activity.",
+    elsewhere: "You were signed out in another tab.",
+  };
+  if (!reason || !(reason in text)) return null;
   return (
     <Banner severity="info" className="mb-8">
-      {reason === "idle"
-        ? "You were signed out after 15 minutes without activity."
-        : "You were signed out in another tab."}
+      {text[reason]}
     </Banner>
   );
 }

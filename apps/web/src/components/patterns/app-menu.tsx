@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
+import { useSyncExternalStore } from "react";
 
 import type { ThemePreference } from "@/lib/theme/theme";
 import { useThemeStore } from "@/stores/theme";
@@ -14,19 +15,37 @@ const themeOptions: { value: ThemePreference; label: string; hint: string }[] = 
   { value: "dark", label: "Dark", hint: "Always dark" },
 ];
 
+/** Same width at which the top bar shows its page links (Tailwind `lg`). */
+const WIDE = "(min-width: 64rem)";
+
+function useWide(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => true,
+  );
+}
+
 const itemClass =
   "flex cursor-pointer flex-col rounded-control px-3 py-2 text-body outline-none data-[highlighted]:bg-selected";
 
 /**
- * The top-right menu (decision 014): everything this person can do, who they are,
- * the theme, and Sign out. Used by the lab app and the platform console.
- * Radix gives it the menu keyboard model (arrows, Esc, typeahead) and focus return.
+ * The top-right menu (decision 014): who they are, the theme and Sign out. On wide
+ * screens the top bar already shows every page, so the menu stays short; on phones,
+ * where the top bar has no room for them, the pages are listed here too.
+ * Used by the lab app and the platform console. Radix gives it the menu keyboard
+ * model (arrows, Esc, typeahead) and focus return.
  */
 export function AppMenu({
   name,
   email,
   detail,
   destinations,
+  account,
   onSignOut,
   signingOut,
 }: {
@@ -34,11 +53,14 @@ export function AppMenu({
   email: string;
   detail: string;
   destinations: MenuDestination[];
+  /** The person's own settings page, always listed (the console's My account). */
+  account?: MenuDestination;
   onSignOut: () => void;
   signingOut: boolean;
 }) {
   const preference = useThemeStore((state) => state.preference);
   const setPreference = useThemeStore((state) => state.setPreference);
+  const wide = useWide();
 
   return (
     <DropdownMenu.Root>
@@ -59,7 +81,7 @@ export function AppMenu({
           data-surface
           align="end"
           sideOffset={8}
-          className="z-50 w-80 origin-(--radix-dropdown-menu-content-transform-origin) animate-pop rounded-panel border border-hairline bg-surface-raised p-2 text-ink shadow-overlay"
+          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) w-80 overflow-y-auto origin-(--radix-dropdown-menu-content-transform-origin) animate-pop rounded-panel border border-hairline bg-surface-raised p-2 text-ink shadow-overlay"
         >
           <div className="px-3 pt-2 pb-3">
             <p className="text-body font-medium">{name}</p>
@@ -68,17 +90,32 @@ export function AppMenu({
           </div>
           <DropdownMenu.Separator className="my-1 h-px bg-hairline" />
 
-          <DropdownMenu.Group aria-label="Go to">
-            {destinations.map((destination) => (
-              <DropdownMenu.Item key={destination.href} asChild className={itemClass}>
-                <Link href={destination.href}>
-                  <span className="font-medium">{destination.label}</span>
-                  <span className="text-caption text-ink-muted">{destination.description}</span>
+          {account && (
+            <>
+              <DropdownMenu.Item asChild className={itemClass}>
+                <Link href={account.href}>
+                  <span className="font-medium">{account.label}</span>
+                  <span className="text-caption text-ink-muted">{account.description}</span>
                 </Link>
               </DropdownMenu.Item>
-            ))}
-          </DropdownMenu.Group>
-          <DropdownMenu.Separator className="my-1 h-px bg-hairline" />
+              <DropdownMenu.Separator className="my-1 h-px bg-hairline" />
+            </>
+          )}
+          {!wide && (
+            <>
+              <DropdownMenu.Group aria-label="Go to">
+                {destinations.map((destination) => (
+                  <DropdownMenu.Item key={destination.href} asChild className={itemClass}>
+                    <Link href={destination.href}>
+                      <span className="font-medium">{destination.label}</span>
+                      <span className="text-caption text-ink-muted">{destination.description}</span>
+                    </Link>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Group>
+              <DropdownMenu.Separator className="my-1 h-px bg-hairline" />
+            </>
+          )}
 
           <DropdownMenu.Label className="px-3 pt-2 pb-1 text-caption text-ink-muted">
             Theme

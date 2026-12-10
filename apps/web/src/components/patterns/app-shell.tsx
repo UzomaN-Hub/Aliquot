@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CriticalBanner } from "@/features/alerts/components/critical-banner";
 import { pingSession } from "@/features/auth/api";
 import { useSignOut } from "@/features/auth/hooks";
+import { keepPresence } from "@/lib/auth/open-tabs";
 import { openAuthChannel } from "@/lib/auth/session-sync";
 import { useIdleTimeout } from "@/lib/auth/use-idle-timeout";
 import { firstName, roleLabels } from "@/lib/format/labels";
@@ -46,6 +47,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     });
     return channel.close;
   }, [slug, userId, queryClient, endSession]);
+
+  // Answers a new tab asking "is this lab still open?" (decision 051).
+  useEffect(() => (slug ? keepPresence(`lab:${slug}`) : undefined), [slug]);
 
   const idle = useIdleTimeout({
     scope: `lab:${slug}`,

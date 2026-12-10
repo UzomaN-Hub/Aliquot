@@ -48,29 +48,31 @@ test("console: 2FA setup, create a lab, invite, suspend", async ({ page }, testI
   expect(invite).toContain(`/l/${slug}/set-password#token=`);
 
   // ── The invited Manager chooses a password and signs in ─────────────────
-  await page.goto(invite);
-  await expect(page.getByRole("heading", { name: "Welcome, Ngozi." })).toBeVisible();
-  await page.getByLabel("New password").fill(MANAGER_PASSWORD);
-  await page.getByLabel("Type it again").fill(MANAGER_PASSWORD);
-  await page.getByRole("button", { name: "Set password" }).click();
-  await expect(page.getByRole("heading", { name: /all set/ })).toBeVisible();
+  // In a second tab: the console stays open in the first (decision 051).
+  const manager = await page.context().newPage();
+  await manager.goto(invite);
+  await expect(manager.getByRole("heading", { name: "Welcome, Ngozi." })).toBeVisible();
+  await manager.getByLabel("New password").fill(MANAGER_PASSWORD);
+  await manager.getByLabel("Type it again").fill(MANAGER_PASSWORD);
+  await manager.getByRole("button", { name: "Set password" }).click();
+  await expect(manager.getByRole("heading", { name: /all set/ })).toBeVisible();
   // The spent link leaves the address bar.
-  expect(page.url()).not.toContain("token=");
+  expect(manager.url()).not.toContain("token=");
 
-  await page.getByRole("link", { name: "Go to sign-in" }).click();
-  await page.getByLabel("Email").fill(managerEmail);
-  await page.getByLabel("Password", { exact: true }).fill(MANAGER_PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await manager.getByRole("link", { name: "Go to sign-in" }).click();
+  await manager.getByLabel("Email").fill(managerEmail);
+  await manager.getByLabel("Password", { exact: true }).fill(MANAGER_PASSWORD);
+  await manager.getByRole("button", { name: "Sign in" }).click();
 
   // A Manager's first sign-in sets up two-step sign-in (decision 024): the Stage 3 gate.
-  await expect(page.getByRole("heading", { name: "Set up two-step sign-in" })).toBeVisible();
-  const managerKey = (await page.getByTestId("totp-key").textContent()) ?? "";
-  await page.getByLabel("6-digit code").fill(totp(managerKey));
-  await page.getByRole("button", { name: "Turn on and continue" }).click();
-  await expect(page.getByRole("list", { name: "Recovery codes" }).locator("li")).toHaveCount(10);
-  await page.getByLabel("I've saved these codes somewhere safe").check();
-  await page.getByRole("button", { name: `Continue to ${labName}` }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Ngozi");
+  await expect(manager.getByRole("heading", { name: "Set up two-step sign-in" })).toBeVisible();
+  const managerKey = (await manager.getByTestId("totp-key").textContent()) ?? "";
+  await manager.getByLabel("6-digit code").fill(totp(managerKey));
+  await manager.getByRole("button", { name: "Turn on and continue" }).click();
+  await expect(manager.getByRole("list", { name: "Recovery codes" }).locator("li")).toHaveCount(10);
+  await manager.getByLabel("I've saved these codes somewhere safe").check();
+  await manager.getByRole("button", { name: `Continue to ${labName}` }).click();
+  await expect(manager.getByRole("heading", { level: 1 })).toContainText("Ngozi");
 
   // ── Suspend the lab from the console ────────────────────────────────────
   await page.goto("/console");
