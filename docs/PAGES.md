@@ -17,7 +17,7 @@
 8. Set password (invite / reset)
 
 ## C. Lab app — shared — 3
-9. Home dashboard (content changes by role; Front Desk: results to give out, samples to collect, requests to pay, decision 053)
+9. Home dashboard (content changes by role; Front Desk: results to give out, samples to collect, requests to pay, decision 053; scientists: their sections' waiting, overdue, STAT and to verify; Manager: today so far, decision 054)
 10. Notifications and critical alerts centre
 11. My account
 

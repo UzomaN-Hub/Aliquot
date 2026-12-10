@@ -110,9 +110,72 @@ describe("Front Desk's Home (decision 053)", () => {
     expect(await screen.findByText(/Something went wrong/)).toBeInTheDocument();
   });
 
-  it("scientists don't get the front desk lists", () => {
+  it("scientists don't get the front desk lists", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith("/home/bench") ? json(200, bench(null)) : json(404, {}),
+    );
     setup(["lab_scientist"], ["chem_path"]);
+    await screen.findByRole("region", { name: "Chemical Pathology" });
     expect(screen.queryByRole("region", { name: /Results ready/ })).toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(
+      expect.stringContaining("front-desk"),
+    );
+  });
+});
+
+const bench = (toVerify: number | null) => ({
+  sections: [{ section: "chem_path", waiting: 12, overdue: 2, stat: 1, to_verify: toVerify }],
+});
+
+describe("Home at the bench and for the Manager (decision 054)", () => {
+  it("a Chief Scientist sees their section, overdue in words, and what to verify", async () => {
+    fetchMock.mockResolvedValue(json(200, bench(4)));
+    setup(["chief_scientist"], ["chem_path"]);
+
+    const section = await screen.findByRole("region", { name: "Chemical Pathology" });
+    const values = within(section)
+      .getAllByRole("definition")
+      .map((d) => d.textContent);
+    expect(values).toEqual(["12", "2", "1", "4"]); // waiting, overdue, STAT, to verify
+    expect(within(section).getByText("Overdue")).toBeInTheDocument();
+    expect(within(section).getByText("To verify")).toBeInTheDocument();
+    expect(within(section).getByRole("link", { name: "Open the worklist" })).toHaveAttribute(
+      "href",
+      "/l/starklabs/worklist?section=chem_path",
+    );
+    expect(within(section).getByRole("link", { name: "Open verification" })).toHaveAttribute(
+      "href",
+      "/l/starklabs/verification?section=chem_path",
+    );
+  });
+
+  it("a Lab Scientist gets no verification figure or link", async () => {
+    fetchMock.mockResolvedValue(json(200, bench(null)));
+    setup(["lab_scientist"], ["chem_path"]);
+    const section = await screen.findByRole("region", { name: "Chemical Pathology" });
+    expect(within(section).queryByText("To verify")).toBeNull();
+    expect(within(section).queryByRole("link", { name: "Open verification" })).toBeNull();
+  });
+
+  it("the Manager sees today so far, then the front desk lists", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith("/home/today")
+        ? json(200, {
+            since: "2026-12-10T23:00:00Z",
+            requests: 9,
+            received: 7,
+            released: 5,
+            rejected: 1,
+            paid_kobo: 4_250_000,
+          })
+        : json(200, home),
+    );
+    setup(["manager"]);
+    const today = await screen.findByRole("region", { name: "Today so far" });
+    expect(await within(today).findByText("₦42,500")).toBeInTheDocument();
+    expect(within(today).getByText("Samples rejected")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: /Results ready to give out/ }),
+    ).toBeInTheDocument();
   });
 });

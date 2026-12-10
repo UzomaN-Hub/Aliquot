@@ -162,7 +162,10 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await chief.getByRole("button", { name: "Sign in" }).click();
   await chief.getByLabel("6-digit code").fill(totp(SECRET));
   await chief.getByRole("button", { name: "Sign in" }).click();
-  await chief.getByRole("link", { name: "Verification", exact: true }).click();
+  // Home shows the Chief Scientist's section and what waits to be verified (decision 054).
+  const chemHome = chief.getByRole("region", { name: "Chemical Pathology" });
+  await expect(chemHome.getByText("To verify")).toBeVisible();
+  await chemHome.getByRole("link", { name: "Open verification" }).click();
   await chief.getByRole("link", { name: `Review ${number}-CP1` }).click();
   const reviewed = chief.getByRole("row").filter({ hasText: "Glucose (fasting)" });
   await expect(reviewed).toContainText("1.9");

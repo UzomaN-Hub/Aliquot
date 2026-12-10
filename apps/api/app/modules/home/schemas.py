@@ -45,3 +45,24 @@ class FrontDeskHome(BaseModel):
     to_collect: list[CollectItem]
     to_pay: list[PayItem]
     ready_days: int = Field(description="Results released in this many days are listed.")
+
+
+class BenchSection(BaseModel):
+    section: Section
+    waiting: int = Field(description="Received or in progress.")
+    overdue: int = Field(description="Waiting and past the time it was due.")
+    stat: int
+    to_verify: int | None = Field(description="Chief Scientists only: results to verify.")
+
+
+class BenchHome(BaseModel):
+    sections: list[BenchSection]
+
+
+class Today(BaseModel):
+    since: datetime = Field(description="The lab's midnight, as UTC.")
+    requests: int
+    received: int
+    released: int
+    rejected: int
+    paid_kobo: int

@@ -745,3 +745,26 @@ async def awaiting_collection(session: AsyncSession, limit: int) -> list[HomeSam
         HomeSample(s.id, s.barcode, s.request_id, s.section, codes[s.id], s.created_at)
         for s in rows
     ]
+
+
+# ── Home for the bench and the Manager (PAGES 9, decision 054) ────────────
+@dataclass(frozen=True)
+class BenchCounts:
+    waiting: int  # received or in progress
+    overdue: int  # waiting and past its due time
+    stat: int  # waiting and STAT
+    to_verify: int  # results entered, waiting for a Chief Scientist
+
+
+async def bench_counts(
+    session: AsyncSession, sections: list[Section]
+) -> dict[Section, BenchCounts]:
+    counts = await repository.bench_counts(session, sections, datetime.now(UTC))
+    return {section: BenchCounts(*row) for section, row in counts.items()}
+
+
+async def reached_since(session: AsyncSession, since: datetime) -> dict[str, int]:
+    """Samples received, released and rejected since `since` (the lab's midnight)."""
+    statuses = (SampleStatus.RECEIVED, SampleStatus.RELEASED, SampleStatus.REJECTED)
+    counts = await repository.reached_since(session, statuses, since)
+    return {status.value: count for status, count in counts.items()}

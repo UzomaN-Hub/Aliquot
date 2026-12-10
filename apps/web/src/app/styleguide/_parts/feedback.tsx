@@ -1,5 +1,6 @@
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { Figure, Figures } from "@/components/patterns/figures";
 import { Flag, FlagKey } from "@/components/ui/flag";
 
 import { Section, Specimen, ThemePair } from "./specimen";
@@ -87,6 +88,27 @@ export function BannerSection() {
           <Banner severity="info" className="w-full">
             Haematology turnaround is running 20 min behind.
           </Banner>
+        </Specimen>
+      </ThemePair>
+    </Section>
+  );
+}
+
+export function FiguresSection() {
+  return (
+    <Section
+      id="figures"
+      title="Figures"
+      intro="Counts on Home: the number in mono, what it counts in words. A count that needs action now turns Eosin, and its name already says why."
+    >
+      <ThemePair>
+        <Specimen label="A section at the bench">
+          <Figures label="Chemical Pathology figures">
+            <Figure name="Waiting at the bench" value={12} />
+            <Figure name="Overdue" value={2} alert />
+            <Figure name="STAT" value={1} />
+            <Figure name="To verify" value={4} />
+          </Figures>
         </Specimen>
       </ThemePair>
     </Section>

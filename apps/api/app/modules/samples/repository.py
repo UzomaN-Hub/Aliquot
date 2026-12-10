@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import Section
@@ -171,3 +171,44 @@ async def awaiting_collection(session: AsyncSession, limit: int) -> list[Sample]
             .limit(limit)
         )
     )
+
+
+# ── Home for the bench and the Manager (PAGES 9, decision 054) ────────────
+async def bench_counts(
+    session: AsyncSession, sections: list[Section], now: datetime
+) -> dict[Section, tuple[int, int, int, int]]:
+    """Per section: (waiting at the bench, overdue, STAT, waiting for verification).
+    The two partial indexes (samples_worklist_idx, samples_verification_idx) hold
+    exactly these samples."""
+    waiting = Sample.status.in_(BENCH)
+    rows = await session.execute(
+        select(
+            Sample.section,
+            func.count().filter(waiting),
+            func.count().filter(waiting, Sample.due_at < now),
+            func.count().filter(waiting, Sample.is_stat),
+            func.count().filter(Sample.status == SampleStatus.RESULTED),
+        )
+        .where(Sample.section.in_(sections), Sample.status.in_((*BENCH, SampleStatus.RESULTED)))
+        .group_by(Sample.section)
+    )
+    found = {section: (0, 0, 0, 0) for section in sections}
+    for section, *counts in rows:
+        found[section] = (counts[0], counts[1], counts[2], counts[3])
+    return found
+
+
+async def reached_since(
+    session: AsyncSession, statuses: tuple[SampleStatus, ...], since: datetime
+) -> dict[SampleStatus, int]:
+    """How many samples reached each status since `since` (sample_events_status_at_idx).
+    A sample released, amended and released again counts once."""
+    rows = await session.execute(
+        select(SampleEvent.to_status, func.count(func.distinct(SampleEvent.sample_id)))
+        .where(SampleEvent.to_status.in_(statuses), SampleEvent.at >= since)
+        .group_by(SampleEvent.to_status)
+    )
+    found = dict.fromkeys(statuses, 0)
+    for status, count in rows:
+        found[status] = count
+    return found

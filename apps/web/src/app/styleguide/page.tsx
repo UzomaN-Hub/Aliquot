@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { serverConfig } from "@/lib/config";
 
 import { ButtonSection, FieldSection, WordmarkSection } from "./_parts/components";
-import { BannerSection, FlagSection } from "./_parts/feedback";
+import { BannerSection, FiguresSection, FlagSection } from "./_parts/feedback";
 import { Foundations } from "./_parts/foundations";
 
 export const metadata: Metadata = {
@@ -21,6 +21,7 @@ const contents = [
   ["wordmark", "Wordmark"],
   ["flag", "Flag"],
   ["banner", "Banner"],
+  ["figures", "Figures"],
 ] as const;
 
 /**
@@ -61,6 +62,7 @@ export default function StyleguidePage() {
       <WordmarkSection />
       <FlagSection />
       <BannerSection />
+      <FiguresSection />
     </main>
   );
 }

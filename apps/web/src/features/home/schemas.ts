@@ -42,3 +42,28 @@ export const frontDeskHomeSchema = z.object({
   ready_days: z.number().int(),
 });
 export type FrontDeskHome = z.infer<typeof frontDeskHomeSchema>;
+
+/** Your sections at the bench (decision 054). `to_verify` only for Chief Scientists. */
+export const benchHomeSchema = z.object({
+  sections: z.array(
+    z.object({
+      section,
+      waiting: z.number().int(),
+      overdue: z.number().int(),
+      stat: z.number().int(),
+      to_verify: z.number().int().nullable(),
+    }),
+  ),
+});
+export type BenchHome = z.infer<typeof benchHomeSchema>;
+
+/** The Manager's figures for today, from the lab's midnight (decision 054). */
+export const todaySchema = z.object({
+  since: z.string(),
+  requests: z.number().int(),
+  received: z.number().int(),
+  released: z.number().int(),
+  rejected: z.number().int(),
+  paid_kobo: z.number().int(),
+});
+export type Today = z.infer<typeof todaySchema>;
