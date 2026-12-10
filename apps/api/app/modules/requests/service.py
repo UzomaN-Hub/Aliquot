@@ -448,3 +448,21 @@ async def for_report(session: AsyncSession, request_id: UUID) -> ReportRequest:
         doctor_facility=doctor.facility if doctor else None,
         clinical_details=request.clinical_details,
     )
+
+
+# ── Front Desk's Home (PAGES 9, decision 053) ────────────────────────────
+@dataclass(frozen=True)
+class PaymentDue:
+    id: UUID
+    lab_no: str
+    patient_id: UUID
+    amount_kobo: int
+    created_at: datetime
+
+
+async def awaiting_payment(session: AsyncSession, limit: int) -> list[PaymentDue]:
+    """Requests waiting for payment, oldest first."""
+    return [
+        PaymentDue(r.id, r.lab_no, r.patient_id, r.amount_kobo, r.created_at)
+        for r in await repository.awaiting_payment(session, limit)
+    ]

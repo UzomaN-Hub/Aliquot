@@ -22,11 +22,14 @@ export function PatientLinkAction({
   sampleId,
   barcode,
   timezone,
+  onMade,
 }: {
   lab: string;
   sampleId: string;
   barcode: string;
   timezone: string;
+  /** Told when a link is made, e.g. so Home shows "Link made" at once. */
+  onMade?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState<PatientLink | null>(null);
@@ -38,6 +41,7 @@ export function PatientLinkAction({
     setPending(true);
     try {
       setLink(await createPatientLink(lab, sampleId, crypto.randomUUID()));
+      onMade?.();
     } catch (failure) {
       setError(toApiError(failure).message);
     } finally {

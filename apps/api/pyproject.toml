@@ -307,6 +307,42 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "home uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.home"]
+forbidden_modules = [
+    "app.modules.alerts.repository",
+    "app.modules.alerts.models",
+    "app.modules.audit.repository",
+    "app.modules.audit.models",
+    "app.modules.auth.repository",
+    "app.modules.auth.models",
+    "app.modules.catalogue.repository",
+    "app.modules.catalogue.models",
+    "app.modules.delivery.repository",
+    "app.modules.delivery.models",
+    "app.modules.idempotency.repository",
+    "app.modules.idempotency.models",
+    "app.modules.outbox.repository",
+    "app.modules.outbox.models",
+    "app.modules.patients.repository",
+    "app.modules.patients.models",
+    "app.modules.platform.repository",
+    "app.modules.platform.models",
+    "app.modules.requests.repository",
+    "app.modules.requests.models",
+    "app.modules.results.repository",
+    "app.modules.results.models",
+    "app.modules.samples.repository",
+    "app.modules.samples.models",
+    "app.modules.staff.repository",
+    "app.modules.staff.models",
+    "app.modules.tenants.repository",
+    "app.modules.tenants.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "idempotency uses other modules only through their services"
 type = "forbidden"
 source_modules = ["app.modules.idempotency"]
