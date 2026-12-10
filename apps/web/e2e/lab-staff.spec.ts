@@ -95,7 +95,9 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
   const deactivation = page.getByRole("row").filter({ hasText: "Deactivated a staff member" });
   await expect(deactivation.first()).toBeVisible();
   await deactivation.first().getByRole("button", { name: "Details" }).click();
-  await expect(page.getByText("Left the lab").first()).toBeVisible();
+  // Details in plain sentences, never raw data (decision 052).
+  await expect(page.getByText("Reason: Left the lab").first()).toBeVisible();
+  await expect(page.getByText(/"reason":/)).toHaveCount(0);
 
   // ── Settings (PAGES 32, decision 046): the Manager changes alert timing ──
   await page

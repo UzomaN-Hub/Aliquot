@@ -197,7 +197,7 @@ function AuditTable({ items, timezone }: { items: AuditItem[]; timezone: string 
                 <td className="py-2.5 pr-6">{item.what}</td>
                 <td className="py-2.5 pr-6 font-mono">{item.item ?? ""}</td>
                 <td className="py-2.5 text-right">
-                  {(item.after || item.before) && (
+                  {(item.details.length > 0 || item.ip) && (
                     <Button
                       variant="link"
                       aria-expanded={open === item.id}
@@ -223,23 +223,18 @@ function AuditTable({ items, timezone }: { items: AuditItem[]; timezone: string 
   );
 }
 
+/** The API writes these as plain sentences (decision 052): no data to decode here. */
 function Details({ item }: { item: AuditItem }) {
   return (
-    <div className="grid gap-4 text-caption sm:grid-cols-2">
-      {item.before && <Block title="Before" data={item.before} />}
-      {item.after && <Block title={item.before ? "After" : "Recorded"} data={item.after} />}
-      {item.ip && <p className="text-ink-muted">From IP {item.ip}</p>}
-    </div>
-  );
-}
-
-function Block({ title, data }: { title: string; data: Record<string, unknown> }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="font-medium text-ink-secondary">{title}</p>
-      <pre className="overflow-x-auto font-mono whitespace-pre-wrap text-ink">
-        {JSON.stringify(data, null, 2)}
-      </pre>
+    <div className="flex flex-col gap-2 text-body">
+      {item.details.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {item.details.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {item.ip && <p className="text-caption text-ink-muted">From IP address {item.ip}</p>}
     </div>
   );
 }

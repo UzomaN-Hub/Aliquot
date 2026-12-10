@@ -7,7 +7,7 @@ import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/choice";
 import { Field, Input, Textarea } from "@/components/ui/field";
-import { Flag, type ResultFlag } from "@/components/ui/flag";
+import { Flag, FlagKey, type ResultFlag } from "@/components/ui/flag";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { toApiError } from "@/lib/api/client";
@@ -321,6 +321,7 @@ function EntryForm({
           </section>
         );
       })}
+      <FlagKey />
 
       {editable && mode === "amend" && (
         <Field

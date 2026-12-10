@@ -8,8 +8,8 @@ export const auditItemSchema = z.object({
   what: z.string(),
   entity: z.string(),
   item: z.string().nullable(),
-  before: z.record(z.string(), z.unknown()).nullable(),
-  after: z.record(z.string(), z.unknown()).nullable(),
+  /** What changed, in plain sentences, written by the API (decision 052). */
+  details: z.array(z.string()),
   ip: z.string().nullable(),
 });
 

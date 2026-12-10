@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
-import { Flag } from "@/components/ui/flag";
+import { Flag, FlagKey } from "@/components/ui/flag";
 import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
@@ -212,6 +212,7 @@ export function ReviewSheet({ sampleId }: { sampleId: string }) {
           </table>
         </section>
       ))}
+      <FlagKey />
 
       {data.tests.some((t) => t.parameters.some((p) => p.current?.amend_reason)) && (
         <div className="flex flex-col gap-1 text-body text-ink-secondary">
