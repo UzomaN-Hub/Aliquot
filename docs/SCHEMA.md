@@ -45,9 +45,9 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **panel_items** — lab_id, panel_test_id, child_test_id, sort *(deferred until a test needs it; decision 028)*
 - **parameters** — id, lab_id, test_id, code (K), name, unit, decimals, value_type (`numeric`/`text`/`choice`), choices (jsonb), formula (`anion_gap`/`egfr_ckd_epi_2021`/`ldl_friedewald` only), sort
 - **reference_ranges** — id, lab_id, parameter_id, sex (`M`/`F`/`any`), age_min_days, age_max_days, low, high, critical_low, critical_high, created_by, retired_at, retired_by *(retired, never deleted; checks: low ≤ high, criticals outside normal; decision 028)*
-- **organisms** — lab_id, name, gram (`pos`/`neg`/`n/a`)
-- **antibiotics** — lab_id, name, class
-- **antibiotic_panels** — lab_id, name (e.g. Gram-negative urine), items → antibiotic_ids
+- **organisms** — id, lab_id, name *(unique per lab, ignoring case)*, gram (`pos`/`neg`/`n/a`), active *(retired, never deleted; decision 056)*
+- **antibiotics** — id, lab_id, name *(unique per lab, ignoring case)*, class, active
+- **antibiotic_panels** — id, lab_id, name (e.g. Urine, Gram-negative), active; **antibiotic_panel_items** — lab_id, panel_id, antibiotic_id, sort *(bench order; replaced on edit)*
 - **rejection_reasons** — lab_id, label
 
 ## 4. Patients & doctors

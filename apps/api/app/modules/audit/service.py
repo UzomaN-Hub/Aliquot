@@ -77,7 +77,7 @@ AREAS: Final[dict[str, tuple[str, ...]]] = {
     "samples": ("sample.",),
     "front_desk": ("patient.", "request.", "doctor."),
     "staff": ("staff.", "auth."),
-    "catalogue": ("catalogue.", "lab."),
+    "catalogue": ("catalogue.", "lab.", "micro."),
 }
 _BENCH_AREAS: Final = ("results", "samples")  # what a Chief Scientist may see
 PAGE_SIZE: Final = 50
@@ -138,6 +138,13 @@ ACTION_LABELS: Final[dict[str, str]] = {
     "lab.landing_updated": "Changed the lab's landing page",
     "lab.background_changed": "Changed the landing page picture",
     "lab.background_removed": "Removed the landing page picture",
+    "micro.lists_loaded": "Loaded the default organisms and antibiotics",
+    "micro.organism_added": "Added an organism",
+    "micro.organism_updated": "Changed an organism",
+    "micro.antibiotic_added": "Added an antibiotic",
+    "micro.antibiotic_updated": "Changed an antibiotic",
+    "micro.panel_added": "Added an antibiotic panel",
+    "micro.panel_updated": "Changed an antibiotic panel",
 }
 
 

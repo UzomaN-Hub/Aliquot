@@ -124,4 +124,15 @@ test("Manager adds the lab's own Haematology test, then a choice field", async (
   await page.getByRole("link", { name: "← Catalogue" }).click();
   await expect(page.getByRole("heading", { name: "Haematology" })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(code) })).toContainText("₦800");
+
+  // ── Organisms and antibiotics (PAGES 31, decision 056) ─────────────────
+  await page.getByRole("link", { name: "Organisms and antibiotics" }).click();
+  const loadLists = page.getByRole("button", { name: "Load the default lists" });
+  const ecoli = page.getByRole("cell", { name: "Escherichia coli", exact: true });
+  await expect(loadLists.or(ecoli)).toBeVisible();
+  if (await loadLists.isVisible()) await loadLists.click();
+  await expect(ecoli).toBeVisible();
+  await expect(page.getByRole("listitem", { name: "Urine, Gram-negative" })).toContainText(
+    "Nitrofurantoin",
+  );
 });

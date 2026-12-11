@@ -46,6 +46,14 @@ PRICES_NAIRA = {
     "FILM": 3000,
     "GROUP": 1500,
     "GENO": 3000,
+    # Microbiology (decision 056)
+    "UMCS": 5000,
+    "SMCS": 5000,
+    "WMCS": 5500,
+    "HVS": 5500,
+    "THROAT": 4500,
+    "SPMCS": 5500,
+    "BCS": 12000,
 }
 CONTAINERS = {  # by what they contain, never cap colour (decision 048)
     "SERUM": "Plain or serum-separator (gel) tube",
@@ -274,6 +282,10 @@ async def _seed(slug: str, password: str, create: str | None) -> list[str]:
                 manager, specimen.id, UpdateSpecimenRequest(container=wanted), None, client
             )
     notes.append("Default tests loaded and priced; containers named by what they contain.")
+    from app.modules.micro import service as micro
+
+    await micro.load_defaults(manager, None, client)
+    notes.append("Organisms, antibiotics and panels loaded (microbiology).")
     from app.modules.tenants import service as tenants
     from app.modules.tenants.schemas import LabSettingsUpdate
 

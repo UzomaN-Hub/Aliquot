@@ -88,6 +88,10 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "about": "About the lab",
     "mission": "Mission",
     "vision": "Vision",
+    # microbiology lists (decision 056)
+    "gram": "Gram reaction",
+    "drug_class": "Class",
+    "antibiotics": "Antibiotics",
     # alerts, links, reports, sign-in
     "level": "Level",
     "how": "How it was handled",
@@ -143,6 +147,7 @@ VALUE_LABELS: Final[dict[str, dict[str, str]]] = {
     "type": {"numeric": "Number", "text": "Text", "choice": "Choice from a list"},
     "kind": {"preliminary": "Preliminary", "final": "Final", "amended": "Amended"},
     "template": {"classic": "Classic", "split": "Split", "simple": "Simple"},
+    "gram": {"pos": "Gram-positive", "neg": "Gram-negative", "n/a": "Not Gram-stained"},
     "level": {
         "1": "1, the requesting doctor",
         "2": "2, the section's Chief Scientists",
@@ -382,6 +387,15 @@ def _report(_before: Mapping[str, Any], after: Mapping[str, Any], _zone: ZoneInf
     return [f"{label}, version {version}"] if version else ([label] if kind else [])
 
 
+def _lists_loaded(
+    _before: Mapping[str, Any], after: Mapping[str, Any], _zone: ZoneInfo
+) -> list[str]:
+    return [
+        f"{after.get('organisms', 0)} organisms, {after.get('antibiotics', 0)} antibiotics "
+        f"and {after.get('panels', 0)} panels added"
+    ]
+
+
 def _registered(_before: Mapping[str, Any], after: Mapping[str, Any], _zone: ZoneInfo) -> list[str]:
     if after.get("confirmed_not_duplicate"):
         return ["A similar patient already existed; staff confirmed this is a different person"]
@@ -405,6 +419,7 @@ _SPECIAL: Final[dict[str, Describer]] = {
     "report.generated": _report,
     "report.opened": _report,
     "patient.registered": _registered,
+    "micro.lists_loaded": _lists_loaded,
     "lab.logo_changed": _logo,
     "lab.logo_removed": _logo,
     "lab.background_changed": _logo,
