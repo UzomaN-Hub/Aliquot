@@ -93,6 +93,9 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "drug_class": "Class",
     "antibiotics": "Antibiotics",
     "test": "Test",
+    "period_from": "From",
+    "period_to": "To",
+    "samples": "Samples in it",
     "stage": "Stage reached",
     # alerts, links, reports, sign-in
     "level": "Level",
@@ -147,7 +150,13 @@ VALUE_LABELS: Final[dict[str, dict[str, str]]] = {
     },
     "sex": {"M": "Male", "F": "Female", "male": "Male", "female": "Female", "any": "Any"},
     "type": {"numeric": "Number", "text": "Text", "choice": "Choice from a list"},
-    "kind": {"preliminary": "Preliminary", "final": "Final", "amended": "Amended"},
+    "kind": {
+        "preliminary": "Preliminary",
+        "final": "Final",
+        "amended": "Amended",
+        "summary": "Summary",
+        "detailed": "Detailed (with patients)",
+    },
     "template": {"classic": "Classic", "split": "Split", "simple": "Simple"},
     "gram": {"pos": "Gram-positive", "neg": "Gram-negative", "n/a": "Not Gram-stained"},
     "stage": {

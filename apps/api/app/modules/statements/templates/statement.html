@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ lab_name }} statement {{ data.period_from }} to {{ data.period_to }}</title>
+<style>
+  /* Rendered with the delivery module's engine and fonts (base URL: delivery/). */
+  @font-face { font-family: "Instrument Serif"; src: url("fonts/InstrumentSerif-Regular.ttf"); }
+  @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("fonts/AtkinsonHyperlegibleNext.ttf");
+               font-weight: 200 800; }
+  @font-face { font-family: "Atkinson Hyperlegible Mono"; src: url("fonts/AtkinsonHyperlegibleMono.ttf");
+               font-weight: 200 800; }
+  :root { --ink: #1F1E1C; --muted: #5E5B55; --rule: #CFC9BC; --prussian: #1B3A5C; --eosin: #B23B56; }
+  @page {
+    size: A4 landscape;
+    margin: 14mm 14mm 18mm 14mm;
+    @bottom-left { content: "Confidential: {{ lab_name }} lab statement. Made for {{ requester }}, {{ made_at }}.";
+                   font: 7pt "Atkinson Hyperlegible Next"; color: #5E5B55; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages);
+                    font: 7pt "Atkinson Hyperlegible Next"; color: #5E5B55; }
+  }
+  html { font: 8.5pt/1.35 "Atkinson Hyperlegible Next", sans-serif; color: var(--ink); }
+  body { margin: 0; }
+  /* The watermark: on every page, behind the text, naming who it was made for. */
+  .watermark { position: fixed; top: 40%; left: 0; right: 0; text-align: center;
+               transform: rotate(-24deg); font: 30pt "Instrument Serif"; color: #E8E3D8;
+               z-index: -1; }
+  h1 { font: 22pt/1.1 "Instrument Serif"; margin: 0; }
+  .meta { color: var(--muted); margin: 1mm 0 4mm; }
+  h2 { font: 600 10.5pt "Atkinson Hyperlegible Next"; margin: 6mm 0 1.5mm; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; font-size: 7pt; color: var(--muted);
+       padding: 1mm 2mm 1mm 0; border-bottom: 0.75pt solid var(--ink); }
+  td { padding: 1.2mm 2mm 1.2mm 0; border-bottom: 0.5pt solid var(--rule); vertical-align: top; }
+  .num { font-family: "Atkinson Hyperlegible Mono", monospace; text-align: right; }
+  .mono { font-family: "Atkinson Hyperlegible Mono", monospace; }
+  .totals td { font-size: 10pt; }
+  .crit { color: var(--eosin); font-weight: 600; }
+  .lines td { font-size: 7.5pt; }
+  .section { break-inside: avoid; }
+</style>
+</head>
+<body>
+<div class="watermark">{{ lab_name }} · confidential · {{ requester }} · {{ made_at }}</div>
+<h1>{{ lab_name }}: lab statement</h1>
+<p class="meta">{{ data.period_from }} to {{ data.period_to }} · {{ sections }} ·
+  {{ "Detailed (with patients)" if data.kind == "detailed" else "Summary" }} ·
+  made {{ made_at }} for {{ requester }}</p>
+
+<table class="totals">
+  <thead><tr><th>Patients</th><th>Requests</th><th>Samples received</th><th>Rejected</th>
+    <th>Released</th><th>Tests released</th><th>Critical results</th></tr></thead>
+  <tbody><tr>
+    <td class="num">{{ data.totals.patients }}</td><td class="num">{{ data.totals.requests }}</td>
+    <td class="num">{{ data.totals.received }}</td><td class="num">{{ data.totals.rejected }}</td>
+    <td class="num">{{ data.totals.released }}</td><td class="num">{{ data.totals.tests_released }}</td>
+    <td class="num">{{ data.totals.criticals }}</td>
+  </tr></tbody>
+</table>
+
+{% for s in data.sections %}
+<div class="section">
+  <h2>{{ s.name }}</h2>
+  <p>Received {{ s.received }} · rejected {{ s.rejected }} · released {{ s.released }}
+    {%- if s.median_turnaround_hours is not none %} · median turnaround {{ s.median_turnaround_hours }} h (received to released){% endif %}.</p>
+  {% if s.rejections %}
+  <p>Rejections: {% for r in s.rejections %}{{ r.reason }} {{ r.count }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+  {% if s.tests %}
+  <p>Tests released: {% for t in s.tests %}<span class="mono">{{ t.code }}</span> {{ t.count }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+  {% if s.criticals %}
+  <p>Critical results: {% for c in s.criticals %}<span class="mono">{{ c.parameter }}</span> {{ c.count }}{% if not loop.last %}, {% endif %}{% endfor %}
+    ({{ s.criticals_acknowledged }} acknowledged).</p>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if lines %}
+<h2>Samples ({{ lines | length }})</h2>
+<table class="lines">
+  <thead><tr><th>When</th><th>Lab no.</th><th>Sample</th><th>Patient</th><th>Sex · age</th>
+    <th>Section</th><th>Tests</th><th>Clinical details</th><th>Outcome</th></tr></thead>
+  <tbody>
+  {% for l in lines %}
+  <tr>
+    <td>{{ l.at }}</td><td class="mono">{{ l.lab_no }}</td><td class="mono">{{ l.barcode }}</td>
+    <td>{{ l.patient | printable }}</td><td>{{ l.sex }} · {{ l.age }}</td><td>{{ l.section }}</td>
+    <td class="mono">{{ l.tests | join(", ") }}</td><td>{{ (l.clinical_details or "") | printable }}</td>
+    <td>{{ l.outcome }}{% if l.criticals %} <span class="crit">Critical: {{ l.criticals | join(", ") }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+</body>
+</html>

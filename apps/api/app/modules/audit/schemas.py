@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-Area = Literal["results", "samples", "front_desk", "staff", "catalogue"]
+Area = Literal["results", "samples", "front_desk", "staff", "catalogue", "statements"]
 
 
 class AuditQuery(BaseModel):

@@ -19,6 +19,7 @@ from app.modules.requests.router import router as requests_router
 from app.modules.results.router import router as results_router
 from app.modules.samples.router import router as samples_router
 from app.modules.staff.router import router as staff_router
+from app.modules.statements.router import router as statements_router
 from app.modules.tenants.router import lab_router as lab_settings_router
 from app.modules.tenants.router import router as tenants_router
 
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(results_router)
     app.include_router(home_router)
     app.include_router(micro_router)
+    app.include_router(statements_router)
     app.include_router(delivery_router)
     app.include_router(result_links_router)
     app.include_router(audit_router)

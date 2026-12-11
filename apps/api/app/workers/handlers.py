@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.delivery import service as delivery
 from app.modules.outbox.service import Event, Handler
+from app.modules.statements import service as statements
 
 # Released and amended results get their PDF here (decision 041); patient and doctor
 # messages join in Stage 10.
@@ -18,6 +19,7 @@ HANDLERS: Mapping[str, tuple[Handler, ...]] = {
     "results.released": (delivery.make_report,),
     "results.amended": (delivery.make_report,),
     "micro.preliminary": (delivery.make_report,),
+    "statement.requested": (statements.build,),
     # WhatsApp/SMS to the doctor, Chief Scientists and Manager join in Stage 10.
     "alerts.raised": (),
     "alerts.escalated": (),

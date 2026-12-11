@@ -40,6 +40,8 @@ QUEUES: Final[dict[str, str]] = {
     "results.amended": jobs.DEFAULT,
     # A microbiology preliminary report while the culture grows (decision 059).
     "micro.preliminary": jobs.DEFAULT,
+    # The Manager's lab statement (decision 060).
+    "statement.requested": jobs.DEFAULT,
     # Critical alerts: never queued behind PDFs (decision 045).
     "alerts.raised": jobs.CRITICAL,
     "alerts.escalated": jobs.CRITICAL,

@@ -10,6 +10,7 @@ Until messages exist (Stage 10) nothing can reach a doctor, so alerts start at t
 Chief Scientists; `_doctor_reachable` is where messaging switches level 1 on.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
@@ -267,3 +268,21 @@ async def _out(session: AsyncSession, alerts: list[CriticalAlert]) -> list[Alert
             )
         )
     return out
+
+
+# ── The lab statement (decision 060) ─────────────────────────────────────
+@dataclass(frozen=True)
+class StatementAlert:
+    sample_id: UUID
+    section: Section
+    parameter: str
+    status: str  # open, acknowledged or withdrawn
+
+
+async def for_statement(
+    session: AsyncSession, since: datetime, until: datetime, sections: list[Section]
+) -> list[StatementAlert]:
+    return [
+        StatementAlert(a.sample_id, a.section, a.parameter_code, a.status.value)
+        for a in await repository.raised_between(session, since, until, sections)
+    ]
