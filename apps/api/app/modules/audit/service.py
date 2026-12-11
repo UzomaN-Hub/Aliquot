@@ -146,6 +146,9 @@ ACTION_LABELS: Final[dict[str, str]] = {
     "micro.panel_added": "Added an antibiotic panel",
     "micro.panel_updated": "Changed an antibiotic panel",
     "micro_work.saved": "Saved microbiology work",
+    "micro_work.preliminary_released": "Sent a preliminary microbiology report",
+    "micro_work.released": "Verified and released microbiology results",
+    "micro_work.amended": "Amended microbiology results",
 }
 
 

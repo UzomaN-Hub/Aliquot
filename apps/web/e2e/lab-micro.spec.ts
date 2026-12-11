@@ -118,4 +118,17 @@ test("Microbiology: urine M/C/S over two days, then off to verification", async 
   await expect(work.getByLabel("Pus cells")).toHaveValue("20-25 /HPF"); // day one kept
   await scientist.getByRole("button", { name: "Send for verification" }).click();
   await expect(scientist.getByText(/Sent for verification/)).toBeVisible();
+
+  // ── The Chief Scientist verifies and releases (Stage 14, decision 059) ──
+  // Another person, so the shared test secret's current code is theirs to use once too.
+  const office2 = await signIn(browser, `e2e-micro-chief-${project}@tavnit-labs.example`, true);
+  const chief = office2.page;
+  await chief.getByRole("link", { name: "Verification", exact: true }).click();
+  await chief.getByRole("link", { name: `Review ${number}-MB1` }).click();
+  await expect(chief).toHaveURL(/\/micro$/);
+  const panel = chief.getByRole("region", { name: "Chief Scientist" });
+  await panel.getByRole("button", { name: "Verify and release" }).click();
+  await expect(chief.getByText(/^Released by E2E Micro Chief/)).toBeVisible();
+  // No worker runs in this test, so the PDF shows as on its way.
+  await expect(chief.getByRole("region", { name: "Reports" })).toBeVisible();
 });

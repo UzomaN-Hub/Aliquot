@@ -5,10 +5,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from app.modules.auth.dependencies import CurrentUser, ManagerOnly, client_info
+from app.modules.auth.dependencies import ChiefOnly, CurrentUser, ManagerOnly, client_info
 from app.modules.idempotency.dependencies import IdempotencyKey
 from app.modules.micro import service
 from app.modules.micro.schemas import (
+    AmendWork,
     AntibioticOut,
     AntibioticUpdate,
     ListsLoaded,
@@ -22,6 +23,7 @@ from app.modules.micro.schemas import (
     PanelOut,
     ReadyOut,
     SaveWork,
+    SendBack,
 )
 
 router = APIRouter(prefix="/v1/micro", tags=["microbiology"])
@@ -115,3 +117,40 @@ async def ready(
     sample_id: UUID, request: Request, claims: CurrentUser, key: IdempotencyKey
 ) -> ReadyOut | dict[str, Any]:
     return await service.ready(claims, sample_id, key, client_info(request))
+
+
+# ── Reports: preliminary, final, amended (decision 059) ──────────────────
+@router.post("/samples/{sample_id}/preliminary", summary="Send a preliminary report (Chief)")
+async def preliminary(
+    sample_id: UUID, request: Request, claims: ChiefOnly, key: IdempotencyKey
+) -> MicroSheet | dict[str, Any]:
+    return await service.preliminary(claims, sample_id, key, client_info(request))
+
+
+@router.post("/samples/{sample_id}/release", summary="Verify and release the final report")
+async def release(
+    sample_id: UUID, request: Request, claims: ChiefOnly, key: IdempotencyKey
+) -> MicroSheet | dict[str, Any]:
+    return await service.release(claims, sample_id, key, client_info(request))
+
+
+@router.post("/samples/{sample_id}/send-back", summary="Back to the bench with a note (Chief)")
+async def send_back(
+    sample_id: UUID, body: SendBack, request: Request, claims: ChiefOnly, key: IdempotencyKey
+) -> MicroSheet | dict[str, Any]:
+    return await service.send_back(claims, sample_id, body, key, client_info(request))
+
+
+@router.put(
+    "/samples/{sample_id}/tests/{test_id}/amend",
+    summary="Amend a released report: a new version with its reason (Chief)",
+)
+async def amend(
+    sample_id: UUID,
+    test_id: UUID,
+    body: AmendWork,
+    request: Request,
+    claims: ChiefOnly,
+    key: IdempotencyKey,
+) -> MicroSheet | dict[str, Any]:
+    return await service.amend(claims, sample_id, test_id, body, key, client_info(request))

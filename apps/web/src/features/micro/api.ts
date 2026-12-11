@@ -87,3 +87,27 @@ export const saveWork = (
 
 export const sendForVerification = (lab: string, sampleId: string) =>
   send(lab, `/micro/samples/${sampleId}/ready`, "POST", readySchema);
+
+// ── Reports (decision 059): Chief Scientists only ───────────────────────
+export const sendPreliminary = (lab: string, sampleId: string) =>
+  send(lab, `/micro/samples/${sampleId}/preliminary`, "POST", microSheetSchema);
+
+export const releaseFinal = (lab: string, sampleId: string) =>
+  send(lab, `/micro/samples/${sampleId}/release`, "POST", microSheetSchema);
+
+export const sendBack = (lab: string, sampleId: string, note: string) =>
+  send(lab, `/micro/samples/${sampleId}/send-back`, "POST", microSheetSchema, { note });
+
+export const amendWork = (
+  lab: string,
+  sampleId: string,
+  testId: string,
+  work: MicroWork,
+  expectedVersion: number,
+  reason: string,
+) =>
+  send(lab, `/micro/samples/${sampleId}/tests/${testId}/amend`, "PUT", microSheetSchema, {
+    work,
+    expected_version: expectedVersion,
+    reason,
+  });

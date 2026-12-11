@@ -38,7 +38,9 @@ const copy = {
     count: (n: number) => `${n} to verify`,
     empty: "Nothing to verify. Samples appear here as their results are saved.",
     live: "Live: samples appear as their results are saved.",
-    link: (lab: string, id: string) => `/l/${lab}/samples/${id}/review`,
+    // Microbiology is reviewed on its workbench, where the Chief Scientist releases it.
+    link: (lab: string, id: string, section: Section) =>
+      `/l/${lab}/samples/${id}/${section === "microbiology" ? "micro" : "review"}`,
     action: "Review",
   },
 } as const;

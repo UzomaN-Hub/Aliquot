@@ -14,7 +14,16 @@ import { formatDateTime } from "@/lib/format/dates";
 import { formatAge, labToday, sexLabels } from "@/lib/format/patients";
 import { useSessionStore } from "@/stores/session";
 
-import { saveWork, sendForVerification } from "../api";
+import { ReportsPanel } from "@/features/delivery/components/reports-panel";
+
+import {
+  amendWork,
+  releaseFinal,
+  saveWork,
+  sendBack,
+  sendForVerification,
+  sendPreliminary,
+} from "../api";
 import { sheetKeys, useMicroSheet } from "../queries";
 import {
   cultureResults,
@@ -84,6 +93,11 @@ export function Workbench({ sampleId }: { sampleId: string }) {
   if (sheet.isError) return <FormError message={sheet.error.message} />;
   const data = sheet.data;
   const today = labToday(timezone);
+  const chief = session?.user.roles.includes("chief_scientist") ?? false;
+  // A Chief Scientist reviewing a sample sent for verification: "Verify and release" is
+  // the one main action on the screen, so saving work becomes a secondary one.
+  const reviewing = chief && data.status === "resulted";
+  const reported = data.tests.some((t) => t.status !== "in_progress");
 
   return (
     <div className="flex max-w-4xl flex-col gap-10">
@@ -108,18 +122,29 @@ export function Workbench({ sampleId }: { sampleId: string }) {
         )}
       </header>
 
+      {chief && <ChiefActions lab={lab} sheet={data} />}
+
       {data.tests.map((test) => (
         <TestWork
           key={`${test.test_id}-${test.version}`}
           lab={lab}
           sheet={data}
           test={test}
+          chief={chief}
+          secondarySave={reviewing}
           justSaved={justSaved === test.test_id}
           onSaved={(saved) => setJustSaved(saved ? test.test_id : null)}
         />
       ))}
 
       <Ready lab={lab} sheet={data} />
+
+      {reported && (
+        <section aria-label="Reports" className="flex flex-col gap-3 border-t border-hairline pt-6">
+          <h2 className="text-title font-medium">Reports</h2>
+          <ReportsPanel lab={lab} sampleId={data.sample_id} timezone={timezone} />
+        </section>
+      )}
     </div>
   );
 }
@@ -130,12 +155,16 @@ function TestWork({
   lab,
   sheet,
   test,
+  chief,
+  secondarySave,
   justSaved,
   onSaved,
 }: {
   lab: string;
   sheet: MicroSheet;
   test: Test;
+  chief: boolean;
+  secondarySave: boolean;
   justSaved: boolean;
   onSaved: (saved: boolean) => void;
 }) {
@@ -145,7 +174,11 @@ function TestWork({
   const [work, setWork] = useState<MicroWork>(test.work);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; stale: boolean } | null>(null);
-  const open = ["received", "in_progress", "resulted"].includes(sheet.status);
+  // After the final report the work is locked; a Chief Scientist may amend it, with a
+  // reason, which makes a new version and an amended report (decision 059).
+  const [amending, setAmending] = useState(false);
+  const [reason, setReason] = useState("");
+  const open = ["received", "in_progress", "resulted"].includes(sheet.status) || amending;
   const set = (change: (w: MicroWork) => MicroWork) => {
     if (justSaved) onSaved(false);
     setWork(change);
@@ -158,7 +191,20 @@ function TestWork({
     setError(null);
     setPending(true);
     try {
-      const fresh = await saveWork(lab, sheet.sample_id, test.test_id, tidy(work), test.version);
+      if (amending && reason.trim().length < 3) {
+        setError({ message: "Give the reason for the amendment.", stale: false });
+        return;
+      }
+      const fresh = amending
+        ? await amendWork(
+            lab,
+            sheet.sample_id,
+            test.test_id,
+            tidy(work),
+            test.version,
+            reason.trim(),
+          )
+        : await saveWork(lab, sheet.sample_id, test.test_id, tidy(work), test.version);
       onSaved(true);
       queryClient.setQueryData(sheetKeys.sheet(lab, sheet.sample_id), fresh);
     } catch (failure) {
@@ -184,6 +230,26 @@ function TestWork({
             ? `${stageLabels[test.stage] ?? test.stage} · version ${test.version}, saved by ${latest.entered_by}, ${formatDateTime(latest.entered_at, timezone)}`
             : "Nothing saved yet."}
         </p>
+        {test.released_at ? (
+          <p className="text-body text-ink-secondary">
+            {test.status === "amended" ? "Amended. " : ""}Released by {test.verified_by},{" "}
+            {formatDateTime(test.released_at, timezone)}.
+          </p>
+        ) : (
+          test.preliminary_at && (
+            <p className="text-body text-ink-secondary">
+              Preliminary report sent by {test.preliminary_by},{" "}
+              {formatDateTime(test.preliminary_at, timezone)}.
+            </p>
+          )
+        )}
+        {chief && sheet.status === "released" && !amending && (
+          <div>
+            <Button variant="link" onClick={() => setAmending(true)}>
+              Amend this report
+            </Button>
+          </div>
+        )}
       </div>
       {error && (
         <div className="flex flex-col items-start gap-2">
@@ -383,11 +449,42 @@ function TestWork({
         />
       </Field>
 
+      {amending && (
+        <Field
+          label="Reason for the amendment"
+          hint="Printed on the amended report, e.g. Ciprofloxacin zone misread."
+        >
+          <Textarea
+            rows={2}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Field>
+      )}
+
       {open && (
         <div className="flex items-center gap-6 border-t border-hairline pt-6">
-          <Button type="submit" size="lg" pending={pending} pendingLabel="Saving…">
-            Save work
-          </Button>
+          {amending ? (
+            <>
+              <Button type="submit" size="lg" pending={pending} pendingLabel="Saving…">
+                Save the amendment
+              </Button>
+              <Button variant="link" onClick={() => setAmending(false)}>
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="submit"
+              size="lg"
+              variant={secondarySave ? "link" : "primary"}
+              pending={pending}
+              pendingLabel="Saving…"
+            >
+              Save work
+            </Button>
+          )}
           <span role="status" className="text-body text-ink-secondary">
             {justSaved ? `Saved as version ${test.version}.` : ""}
           </span>
@@ -517,6 +614,133 @@ function Part({ title, hint, children }: { title: string; hint?: string; childre
         {hint && <p className="text-caption text-ink-muted">{hint}</p>}
       </div>
       {children}
+    </section>
+  );
+}
+
+/**
+ * The Chief Scientist's part (decision 059). While the culture grows: a preliminary
+ * report (e.g. the Gram stain on day one), which may be sent again as work moves on.
+ * Once sent for verification: verify and release the final report, or send it back.
+ */
+function ChiefActions({ lab, sheet }: { lab: string; sheet: MicroSheet }) {
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [backing, setBacking] = useState(false);
+  const [note, setNote] = useState("");
+  if (!["received", "in_progress", "resulted"].includes(sheet.status)) return null;
+  const allSaved = sheet.tests.every((t) => t.version > 0);
+
+  async function run(name: string, call: () => Promise<MicroSheet>, message: string) {
+    setError(null);
+    setDone(null);
+    setPending(name);
+    try {
+      queryClient.setQueryData(sheetKeys.sheet(lab, sheet.sample_id), await call());
+      setDone(message);
+      setBacking(false);
+    } catch (failure) {
+      setError(toApiError(failure).message);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Chief Scientist"
+      className="flex flex-col items-start gap-3 rounded-panel border border-hairline p-4"
+    >
+      <FormError message={error} />
+      {done && (
+        <p role="status" className="text-body text-ink-secondary">
+          {done}
+        </p>
+      )}
+      {sheet.status === "resulted" ? (
+        <>
+          <p className="text-body">
+            Sent for verification. Check the work below, then release the final report. After
+            release, changes are amendments with a reason.
+          </p>
+          <div className="flex flex-wrap items-center gap-6">
+            <Button
+              size="lg"
+              pending={pending === "release"}
+              pendingLabel="Releasing…"
+              onClick={() =>
+                void run(
+                  "release",
+                  () => releaseFinal(lab, sheet.sample_id),
+                  "Verified and released. The final report is being made.",
+                )
+              }
+            >
+              Verify and release
+            </Button>
+            {!backing && (
+              <Button variant="link" onClick={() => setBacking(true)}>
+                Send back
+              </Button>
+            )}
+          </div>
+          {backing && (
+            <div className="flex w-full max-w-xl flex-col items-start gap-2">
+              <Field label="What to check or redo">
+                <Textarea
+                  rows={2}
+                  maxLength={500}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </Field>
+              <div className="flex gap-6">
+                <Button
+                  variant="link"
+                  disabled={note.trim().length < 3}
+                  pending={pending === "back"}
+                  pendingLabel="Sending…"
+                  onClick={() =>
+                    void run(
+                      "back",
+                      () => sendBack(lab, sheet.sample_id, note.trim()),
+                      "Sent back to the bench with your note.",
+                    )
+                  }
+                >
+                  Send back to the bench
+                </Button>
+                <Button variant="link" onClick={() => setBacking(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="text-body text-ink-secondary">
+          While the culture grows you can send a preliminary report, e.g. the Gram stain. The final
+          report replaces it.
+        </p>
+      )}
+      {allSaved && (
+        <Button
+          variant="link"
+          pending={pending === "preliminary"}
+          pendingLabel="Sending…"
+          onClick={() =>
+            void run(
+              "preliminary",
+              () => sendPreliminary(lab, sheet.sample_id),
+              "Preliminary report sent. It is being made now.",
+            )
+          }
+        >
+          Send a preliminary report
+        </Button>
+      )}
     </section>
   );
 }
