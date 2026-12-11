@@ -29,7 +29,9 @@ const copy = {
     count: (n: number) => `${n} waiting`,
     empty: "Worklist clear. New samples appear here when they're received.",
     live: "Live: new samples appear as they're received.",
-    link: (lab: string, id: string) => `/l/${lab}/samples/${id}/results`,
+    // Microbiology is staged work on its own workbench (decision 057).
+    link: (lab: string, id: string, section: Section) =>
+      `/l/${lab}/samples/${id}/${section === "microbiology" ? "micro" : "results"}`,
     action: "Enter results for",
   },
   verification: {
@@ -225,7 +227,15 @@ function SectionList({
           </thead>
           <tbody className="stagger">
             {shown.map((item) => (
-              <Row key={item.id} item={item} lab={lab} mode={mode} timezone={timezone} now={now} />
+              <Row
+                key={item.id}
+                item={item}
+                lab={lab}
+                section={section}
+                mode={mode}
+                timezone={timezone}
+                now={now}
+              />
             ))}
           </tbody>
         </table>
@@ -238,12 +248,14 @@ function SectionList({
 function Row({
   item,
   lab,
+  section,
   mode,
   timezone,
   now,
 }: {
   item: Worklist["items"][number];
   lab: string;
+  section: Section;
   mode: ListMode;
   timezone: string;
   now: number;
@@ -256,7 +268,7 @@ function Row({
     >
       <td className="truncate pr-6 font-mono">
         <Link
-          href={copy[mode].link(lab, item.id)}
+          href={copy[mode].link(lab, item.id, section)}
           aria-label={`${copy[mode].action} ${item.barcode}`}
           className="underline decoration-transparent underline-offset-4 hover:decoration-ink-faint focus-visible:decoration-ink"
         >
