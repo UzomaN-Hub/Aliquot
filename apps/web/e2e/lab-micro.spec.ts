@@ -105,7 +105,10 @@ test("Microbiology: urine M/C/S over two days, then off to verification", async 
   await work.getByLabel("Incubated (hours)").fill("24");
   await work.getByRole("button", { name: "Add an organism" }).click();
   const organism = work.getByRole("region", { name: "Organism 1" });
-  await organism.getByLabel("Organism 1").selectOption({ label: "Escherichia coli" });
+  // The section is labelled "Organism 1" too: pick the dropdown itself.
+  await organism
+    .getByRole("combobox", { name: "Organism 1" })
+    .selectOption({ label: "Escherichia coli" });
   await organism.getByLabel("Colony count 1").fill(">10^5 CFU/mL");
   await organism.getByLabel("Antibiotic panel 1").selectOption({ label: "Urine, Gram-negative" });
   await organism.getByRole("button", { name: "Use this panel" }).click();
