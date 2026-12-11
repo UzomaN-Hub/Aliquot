@@ -92,6 +92,8 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "gram": "Gram reaction",
     "drug_class": "Class",
     "antibiotics": "Antibiotics",
+    "test": "Test",
+    "stage": "Stage reached",
     # alerts, links, reports, sign-in
     "level": "Level",
     "how": "How it was handled",
@@ -148,6 +150,12 @@ VALUE_LABELS: Final[dict[str, dict[str, str]]] = {
     "kind": {"preliminary": "Preliminary", "final": "Final", "amended": "Amended"},
     "template": {"classic": "Classic", "split": "Split", "simple": "Simple"},
     "gram": {"pos": "Gram-positive", "neg": "Gram-negative", "n/a": "Not Gram-stained"},
+    "stage": {
+        "microscopy": "Microscopy",
+        "culture": "Culture read",
+        "identification": "Organism identified",
+        "sensitivity": "Sensitivities read",
+    },
     "level": {
         "1": "1, the requesting doctor",
         "2": "2, the section's Chief Scientists",

@@ -7,9 +7,12 @@ import {
   antibioticSchema,
   listsLoadedSchema,
   microListsSchema,
+  microSheetSchema,
   organismSchema,
   panelSchema,
+  readySchema,
   type Gram,
+  type MicroWork,
 } from "./schemas";
 
 /** Every write carries a fresh Idempotency-Key (CLAUDE.md). */
@@ -63,3 +66,24 @@ export const savePanel = (
   id === null
     ? send(lab, "/micro/panels", "POST", panelSchema, body)
     : send(lab, `/micro/panels/${id}`, "PUT", panelSchema, body);
+
+// ── The workbench (decision 057) ─────────────────────────────────────────
+export const getSheet = (lab: string, sampleId: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest(`/micro/samples/${sampleId}`, microSheetSchema, { accessToken: token }),
+  );
+
+export const saveWork = (
+  lab: string,
+  sampleId: string,
+  testId: string,
+  work: MicroWork,
+  expectedVersion: number,
+) =>
+  send(lab, `/micro/samples/${sampleId}/tests/${testId}`, "PUT", microSheetSchema, {
+    work,
+    expected_version: expectedVersion,
+  });
+
+export const sendForVerification = (lab: string, sampleId: string) =>
+  send(lab, `/micro/samples/${sampleId}/ready`, "POST", readySchema);

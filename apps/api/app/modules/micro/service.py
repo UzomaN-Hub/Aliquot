@@ -1,11 +1,15 @@
-"""Microbiology (SCOPE.md "Medical Microbiology", decision 056).
+"""Microbiology (SCOPE.md "Medical Microbiology").
 
-This first part keeps the lab's own lists: organisms, antibiotics, and antibiotic
-panels (the antibiotics tested together against one isolate). The Manager owns them;
-scientists read them at the bench. Defaults are copied in once as a starting point;
-after that they are the lab's to add to, rename and retire. Nothing is deleted.
+- The lab's own lists (decision 056): organisms, antibiotics, and antibiotic panels
+  (the antibiotics tested together against one isolate). The Manager owns them;
+  scientists read them at the bench. Defaults are a starting point; nothing is deleted.
+- The work on a culture (decision 057): macroscopy, microscopy, Gram stain and the
+  culture, recorded over days. Each save keeps the whole worksheet as a new version;
+  no version is ever changed. When every test's plates are read, the sample goes to
+  verification.
 """
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -13,27 +17,47 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import lab_transaction
+from app.core.enums import Section
 from app.core.errors import AppError
 from app.core.ids import uuid7
 from app.core.security import AccessClaims
 from app.modules.audit import service as audit
 from app.modules.audit.service import ActorType
+from app.modules.catalogue import service as catalogue
 from app.modules.idempotency import service as idempotency
 from app.modules.idempotency.service import request_hash
 from app.modules.micro import defaults, repository
-from app.modules.micro.models import Antibiotic, AntibioticPanel, Organism
+from app.modules.micro.models import (
+    Antibiotic,
+    AntibioticPanel,
+    MicroReport,
+    MicroStage,
+    MicroVersion,
+    Organism,
+)
 from app.modules.micro.schemas import (
     AntibioticOut,
     AntibioticUpdate,
     ListsLoaded,
     MicroLists,
+    MicroSheet,
+    MicroTestOut,
+    MicroWork,
     NewAntibiotic,
     NewOrganism,
     OrganismOut,
     OrganismUpdate,
     PanelIn,
     PanelOut,
+    ReadyOut,
+    SaveWork,
+    VersionOut,
 )
+from app.modules.patients import service as patients
+from app.modules.requests import service as requests
+from app.modules.samples import service as samples
+from app.modules.samples.service import EntrySample, SampleStatus
+from app.modules.staff import service as staff
 
 if TYPE_CHECKING:
     from app.modules.auth.service import ClientInfo
@@ -347,3 +371,273 @@ async def _names(session: AsyncSession, antibiotic_ids: list[UUID]) -> list[str]
     """Names for the audit log, in panel order: ids mean nothing to a reader."""
     names = {a.id: a.name for a in await repository.antibiotics(session)}
     return [names[a] for a in antibiotic_ids if a in names]
+
+
+# ── The work on a culture (decision 057) ─────────────────────────────────
+# Work can be saved while the sample is on the bench or waiting for verification.
+ON_BENCH = (SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS, SampleStatus.RESULTED)
+
+
+def stage_of(work: MicroWork) -> MicroStage:
+    """How far the work has gone: the furthest step with something recorded."""
+    if any(s.result for i in work.isolates for s in i.susceptibilities):
+        return MicroStage.SENSITIVITY
+    if work.isolates:
+        return MicroStage.IDENTIFICATION
+    if work.culture.result != "pending":
+        return MicroStage.CULTURE
+    return MicroStage.MICROSCOPY
+
+
+GROWS = ("growth", "mixed_growth")
+
+
+def not_ready(work: MicroWork) -> None:
+    """What still stops a culture going to verification once its plates are read."""
+    if work.culture.result == "growth" and not work.isolates:
+        raise AppError(
+            409,
+            "no_organism",
+            "The culture grew: add the organism before sending it for verification.",
+        )
+    for isolate in work.isolates:
+        unread = [s.antibiotic for s in isolate.susceptibilities if s.result is None]
+        if unread:
+            raise AppError(
+                409,
+                "sensitivity_not_read",
+                f"Read or remove {', '.join(unread[:3])}{'…' if len(unread) > 3 else ''} "
+                f"for {isolate.organism}.",
+            )
+
+
+async def _checked(session: AsyncSession, work: MicroWork) -> MicroWork:
+    """The worksheet as it will be stored: organisms and antibiotics must be the lab's
+    own, and their names are copied in from the lab's lists (decision 058)."""
+    if work.isolates and work.culture.result not in GROWS:
+        raise AppError(
+            422,
+            "isolate_without_growth",
+            "Set the culture result to growth before adding organisms.",
+        )
+    organisms = {o.id: o for o in await repository.organisms(session)}
+    antibiotics = {a.id: a for a in await repository.antibiotics(session)}
+    isolates = []
+    for isolate in work.isolates:
+        organism = organisms.get(isolate.organism_id)
+        if organism is None:
+            raise AppError(422, "unknown_organism", "Pick the organism from your lab's list.")
+        seen: set[UUID] = set()
+        lines = []
+        for line in isolate.susceptibilities:
+            antibiotic = antibiotics.get(line.antibiotic_id)
+            if antibiotic is None:
+                raise AppError(422, "unknown_antibiotic", "Pick antibiotics from your lab's list.")
+            if line.antibiotic_id in seen:
+                raise AppError(
+                    422,
+                    "antibiotic_twice",
+                    f"{antibiotic.name} is listed twice for {organism.name}.",
+                )
+            seen.add(line.antibiotic_id)
+            lines.append(line.model_copy(update={"antibiotic": antibiotic.name}))
+        isolates.append(
+            isolate.model_copy(
+                update={"organism": organism.name, "gram": organism.gram, "susceptibilities": lines}
+            )
+        )
+    return work.model_copy(update={"isolates": isolates})
+
+
+def _micro_only(sample: EntrySample) -> None:
+    if sample.section is not Section.MICROBIOLOGY:
+        raise AppError(409, "not_micro", "This sample isn't a microbiology sample.")
+
+
+def _on_bench(sample: EntrySample) -> None:
+    if sample.status in ON_BENCH:
+        return
+    if sample.status in (SampleStatus.AWAITING_COLLECTION, SampleStatus.COLLECTED):
+        raise AppError(409, "wrong_step", "Receive the sample before recording work on it.")
+    if sample.status is SampleStatus.REJECTED:
+        raise AppError(
+            409, "wrong_step", "This sample was rejected. Its recollection has a new barcode."
+        )
+    raise AppError(409, "wrong_step", "This sample's report has been released.")
+
+
+async def _sheet(session: AsyncSession, sample: EntrySample) -> MicroSheet:
+    request = await requests.for_bench(session, sample.request_id)
+    patient = await patients.patient_for_label(session, request.patient_id)
+    tests = await catalogue.entry_definitions(session, sample.test_ids)
+    reports = {r.test_id: r for r in await repository.reports_for_sample(session, sample.id)}
+    history = await repository.versions(session, [r.id for r in reports.values()])
+    people = await staff.names(session, [v.entered_by for v in history])
+    by_report: dict[UUID, list[MicroVersion]] = {}
+    for v in history:
+        by_report.setdefault(v.report_id, []).append(v)
+
+    def test_out(test_id: UUID, code: str, name: str) -> MicroTestOut:
+        report = reports.get(test_id)
+        versions = by_report.get(report.id, []) if report else []
+        current = versions[0] if versions else None
+        return MicroTestOut(
+            test_id=test_id,
+            code=code,
+            name=name,
+            status=report.status.value if report else "in_progress",
+            stage=report.stage.value if report else MicroStage.MICROSCOPY.value,
+            version=report.current_version if report else 0,
+            work=MicroWork.model_validate(current.work) if current else MicroWork(),
+            history=[
+                VersionOut(
+                    version=v.version,
+                    stage=v.stage.value,
+                    entered_by=people.get(v.entered_by, "A former staff member"),
+                    entered_at=v.entered_at,
+                )
+                for v in versions
+            ],
+        )
+
+    return MicroSheet(
+        sample_id=sample.id,
+        barcode=sample.barcode,
+        section=sample.section,
+        status=sample.status.value,
+        is_stat=sample.is_stat,
+        specimen_name=sample.specimen_name,
+        received_at=sample.received_at,
+        due_at=sample.due_at,
+        lab_no=request.lab_no,
+        clinical_details=request.clinical_details,
+        patient_name=f"{patient.surname.upper()}, {patient.other_names}",
+        sex=patient.sex.value,
+        date_of_birth=patient.date_of_birth,
+        tests=[test_out(t.id, t.code, t.name) for t in tests],
+    )
+
+
+async def sheet(claims: AccessClaims, sample_id: UUID) -> MicroSheet:
+    """The microbiology workbench for one sample: its section's scientists only."""
+    async with lab_transaction(claims.lab_id) as session:
+        sample = await samples.for_entry(session, claims, sample_id)
+        _micro_only(sample)
+        return await _sheet(session, sample)
+
+
+async def save_work(
+    claims: AccessClaims,
+    sample_id: UUID,
+    test_id: UUID,
+    body: SaveWork,
+    key: str | None,
+    client: "ClientInfo",
+) -> MicroSheet | dict[str, Any]:
+    """Save the worksheet of one test as a new version. Refused if someone else saved
+    since it was opened (`expected_version`), so nobody overwrites a colleague's
+    reading without seeing it."""
+
+    async def action() -> MicroSheet:
+        sample = await samples.for_entry(session, claims, sample_id, lock=True)
+        _micro_only(sample)
+        _on_bench(sample)
+        if test_id not in sample.test_ids:
+            raise AppError(404, "not_found", "That test isn't on this sample.")
+        reports = {
+            r.test_id: r for r in await repository.reports_for_sample(session, sample.id, lock=True)
+        }
+        report = reports.get(test_id)
+        if body.expected_version != (report.current_version if report else 0):
+            raise AppError(
+                409,
+                "changed",
+                "Someone saved this test since you opened it. Reload to see their work first.",
+            )
+        now = datetime.now(UTC)
+        if report is None:
+            report = MicroReport(
+                id=uuid7(), lab_id=claims.lab_id, sample_id=sample.id, test_id=test_id
+            )
+            await repository.add(session, report)
+        checked = await _checked(session, body.work)
+        stage = stage_of(checked)
+        version = report.current_version + 1
+        await repository.add(
+            session,
+            MicroVersion(
+                id=uuid7(),
+                lab_id=claims.lab_id,
+                report_id=report.id,
+                version=version,
+                stage=stage,
+                work=checked.model_dump(mode="json"),
+                entered_by=claims.user_id,
+            ),
+        )
+        report.current_version, report.stage, report.updated_at = version, stage, now
+        await session.flush()
+        await samples.mark_results(session, claims, client, sample.id, complete=False)
+        code = next(t.code for t in await catalogue.entry_definitions(session, [test_id]))
+        await audit.record(
+            session,
+            lab_id=claims.lab_id,
+            actor_type=ActorType.USER,
+            actor_id=claims.user_id,
+            action="micro_work.saved",
+            entity="sample",
+            entity_id=sample.id,
+            after={
+                "barcode": sample.barcode,
+                "test": code,
+                "version": version,
+                "stage": stage.value,
+            },
+            ip=client.ip,
+        )
+        return await _sheet(session, await samples.for_entry(session, claims, sample.id))
+
+    fingerprint = request_hash(
+        ["micro-work", str(sample_id), str(test_id), body.model_dump(mode="json")]
+    )
+    async with lab_transaction(claims.lab_id) as session:
+        result = await idempotency.run_once(session, claims, key, fingerprint, action)
+    out = result if isinstance(result, MicroSheet) else MicroSheet.model_validate(result)
+    await samples.announce(claims, out.section, out.sample_id, "sample.results")
+    return result
+
+
+async def ready(
+    claims: AccessClaims, sample_id: UUID, key: str | None, client: "ClientInfo"
+) -> ReadyOut | dict[str, Any]:
+    """Every test's plates are read: the sample goes to a Chief Scientist to verify."""
+
+    async def action() -> ReadyOut:
+        sample = await samples.for_entry(session, claims, sample_id, lock=True)
+        _micro_only(sample)
+        _on_bench(sample)
+        reports = await repository.reports_for_sample(session, sample.id)
+        by_test = {r.test_id: r for r in reports}
+        latest: dict[UUID, MicroVersion] = {}
+        for v in await repository.versions(session, [r.id for r in reports]):
+            latest.setdefault(v.report_id, v)  # newest first: the first is current
+        for test_id in sample.test_ids:
+            report = by_test.get(test_id)
+            saved = latest.get(report.id) if report else None
+            work = MicroWork.model_validate(saved.work) if saved else None
+            if work is None or work.culture.result == "pending":
+                raise AppError(
+                    409,
+                    "culture_not_read",
+                    "Read every test's culture before sending it for verification.",
+                )
+            not_ready(work)
+        status = await samples.mark_results(session, claims, client, sample.id, complete=True)
+        return ReadyOut(status=status.value)
+
+    async with lab_transaction(claims.lab_id) as session:
+        result = await idempotency.run_once(
+            session, claims, key, request_hash(["micro-ready", str(sample_id)]), action
+        )
+    await samples.announce(claims, Section.MICROBIOLOGY, sample_id, "sample.results")
+    return result

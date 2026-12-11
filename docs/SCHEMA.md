@@ -70,10 +70,9 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **result_comments** — lab_id, test_run_id, kind (`blood_film`/`general`), structured (jsonb), text, version
 
 ## 7. Microbiology
-- **micro_reports** — id, lab_id, sample_id, test_id, stage (`microscopy`/`culture`/`identification`/`sensitivity`), status (`in_progress`/`preliminary`/`final`), version
-- **micro_findings** — lab_id, micro_report_id, kind (`macroscopy`/`microscopy`/`gram_stain`), structured (jsonb), text
-- **micro_isolates** — id, lab_id, micro_report_id, organism_id, growth (`scanty`/`moderate`/`heavy`), colony_count
-- **micro_susceptibilities** — lab_id, isolate_id, antibiotic_id, result (`S`/`I`/`R`), mic, zone_mm
+- **micro_reports** — id, lab_id, sample_id, test_id *(one per test per sample)*, stage (`microscopy`/`culture`/`identification`/`sensitivity`), status (`in_progress`/`preliminary`/`final`/`amended`), current_version, created_at, updated_at *(decision 057)*
+- **micro_versions** — id, lab_id, report_id, version, stage, work *(jsonb: the whole worksheet — macroscopy, microscopy, Gram stain, culture, comment; isolates and S/I/R from Stage 13)*, entered_by, entered_at, reason *(INSERT and SELECT only: never changed; decision 057)*
+- **Isolates and susceptibilities** live inside `micro_versions.work` (decision 058), so they're versioned with the rest of the worksheet: isolates[] (organism_id, organism and gram *(copied from the lab's list by the server)*, growth (`scanty`/`light`/`moderate`/`heavy`), colony_count, panel, susceptibilities[] (antibiotic_id, antibiotic *(copied)*, result (`S`/`I`/`R` or not read), zone_mm, mic))
 
 ## 8. Verification
 - **verifications** — id, lab_id, sample_id, test_run_id or micro_report_id, kind (`preliminary`/`final`/`amendment`), verified_by, verified_at, comment, reason
