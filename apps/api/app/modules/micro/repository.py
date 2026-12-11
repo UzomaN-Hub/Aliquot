@@ -5,7 +5,14 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.micro.models import Antibiotic, AntibioticPanel, AntibioticPanelItem, Organism
+from app.modules.micro.models import (
+    Antibiotic,
+    AntibioticPanel,
+    AntibioticPanelItem,
+    MicroReport,
+    MicroVersion,
+    Organism,
+)
 
 
 async def add(session: AsyncSession, row: object) -> None:
@@ -86,3 +93,26 @@ async def replace_panel_items(
         for i, a in enumerate(antibiotic_ids)
     )
     await session.flush()
+
+
+# ── The work on a culture (decision 057) ─────────────────────────────────
+async def reports_for_sample(
+    session: AsyncSession, sample_id: UUID, *, lock: bool = False
+) -> list[MicroReport]:
+    query = select(MicroReport).where(MicroReport.sample_id == sample_id)
+    if lock:
+        query = query.with_for_update()
+    return list(await session.scalars(query))
+
+
+async def versions(session: AsyncSession, report_ids: list[UUID]) -> list[MicroVersion]:
+    """Every version of these reports, newest first."""
+    if not report_ids:
+        return []
+    return list(
+        await session.scalars(
+            select(MicroVersion)
+            .where(MicroVersion.report_id.in_(report_ids))
+            .order_by(MicroVersion.report_id, MicroVersion.version.desc())
+        )
+    )

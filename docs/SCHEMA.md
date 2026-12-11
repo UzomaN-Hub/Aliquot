@@ -70,8 +70,8 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 - **result_comments** — lab_id, test_run_id, kind (`blood_film`/`general`), structured (jsonb), text, version
 
 ## 7. Microbiology
-- **micro_reports** — id, lab_id, sample_id, test_id, stage (`microscopy`/`culture`/`identification`/`sensitivity`), status (`in_progress`/`preliminary`/`final`), version
-- **micro_findings** — lab_id, micro_report_id, kind (`macroscopy`/`microscopy`/`gram_stain`), structured (jsonb), text
+- **micro_reports** — id, lab_id, sample_id, test_id *(one per test per sample)*, stage (`microscopy`/`culture`/`identification`/`sensitivity`), status (`in_progress`/`preliminary`/`final`/`amended`), current_version, created_at, updated_at *(decision 057)*
+- **micro_versions** — id, lab_id, report_id, version, stage, work *(jsonb: the whole worksheet — macroscopy, microscopy, Gram stain, culture, comment; isolates and S/I/R from Stage 13)*, entered_by, entered_at, reason *(INSERT and SELECT only: never changed; decision 057)*
 - **micro_isolates** — id, lab_id, micro_report_id, organism_id, growth (`scanty`/`moderate`/`heavy`), colony_count
 - **micro_susceptibilities** — lab_id, isolate_id, antibiotic_id, result (`S`/`I`/`R`), mic, zone_mm
 
