@@ -1,0 +1,148 @@
+{# Shared by every report (decision 059): letterhead, patient and sample, signatories. #}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ lab.name }} report {{ request.lab_no }}</title>
+<meta name="author" content="{{ lab.name }}">
+<style>
+  /* Fonts ship with the API (OFL licence files beside them): the same three faces as
+     the app (DESIGN.md), so a 0 never reads as an O on a printed result. */
+  @font-face { font-family: "Instrument Serif"; src: url("fonts/InstrumentSerif-Regular.ttf"); }
+  @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("fonts/AtkinsonHyperlegibleNext.ttf");
+               font-weight: 200 800; }
+  @font-face { font-family: "Atkinson Hyperlegible Mono"; src: url("fonts/AtkinsonHyperlegibleMono.ttf");
+               font-weight: 200 800; }
+
+  /* Print colours: the app's three (ink, Prussian, Eosin text-safe) plus greys mixed
+     from ink. Printed on white paper, not Bone. */
+  :root { --ink: #1F1E1C; --muted: #5E5B55; --rule: #CFC9BC; --prussian: #1B3A5C;
+          --eosin: #B23B56; }
+
+  @page {
+    size: A4;
+    margin: 16mm 16mm 22mm 16mm;
+    @bottom-left { content: element(running); }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font: 7.5pt "Atkinson Hyperlegible Next"; color: #5E5B55;
+    }
+  }
+
+  html { font: 9.5pt/1.4 "Atkinson Hyperlegible Next", "DejaVu Sans", sans-serif; color: var(--ink); }
+  body { margin: 0; }
+  /* Who the page belongs to, on every page (a moved element, so any name prints safely). */
+  .running { position: running(running); font-size: 7.5pt; color: var(--muted); }
+  .mono { font-family: "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", monospace; font-variant-numeric: tabular-nums; }
+
+  header.letterhead { display: flex; justify-content: space-between; align-items: flex-start;
+                      padding-bottom: 3mm; border-bottom: 1.5pt solid var(--prussian); }
+  .lab-name { font: 26pt/1 "Instrument Serif"; letter-spacing: -0.02em; margin: 0; }
+  .lab-contact { margin-top: 1.5mm; font-size: 8pt; color: var(--muted); }
+  .logo { max-height: 18mm; max-width: 45mm; }
+
+  .title { display: flex; justify-content: space-between; align-items: baseline;
+           margin: 5mm 0 1mm; }
+  .title h1 { font: 18pt/1.1 "Instrument Serif"; margin: 0; }
+  .kind { font-weight: 600; font-size: 10pt; }
+  .kind.amended, .kind.preliminary { color: var(--eosin); }
+  .notice { margin: 2mm 0 0; padding: 2mm 3mm; border-left: 2pt solid var(--eosin);
+            font-size: 8.5pt; }
+
+  dl.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5mm 5mm;
+             margin: 4mm 0 0; padding: 3mm 0; border-top: 0.5pt solid var(--rule);
+             border-bottom: 0.5pt solid var(--rule); }
+  dl.facts div { break-inside: avoid; }
+  dl.facts .wide { grid-column: span 2; }
+  dl.facts .full { grid-column: span 4; }
+  dt { font-size: 7.5pt; color: var(--muted); }
+  dd { margin: 0.3mm 0 0; font-weight: 500; }
+
+  section.test { margin-top: 6mm; break-inside: avoid; }
+  section.test h2 { font: 600 11pt "Atkinson Hyperlegible Next"; margin: 0 0 1.5mm; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; font-size: 7.5pt; color: var(--muted);
+       padding: 1mm 2mm 1mm 0; border-bottom: 0.75pt solid var(--ink); }
+  td { padding: 1.6mm 2mm 1.6mm 0; border-bottom: 0.5pt solid var(--rule);
+       vertical-align: top; }
+  td.value { font-family: "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", monospace; font-weight: 600; font-size: 10pt; white-space: nowrap; }
+  td.flag { font-family: "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", monospace; font-weight: 700; white-space: nowrap; }
+  td.flag.critical { color: var(--eosin); }
+  td.unit, td.range { font-family: "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", monospace; font-size: 8.5pt; color: var(--muted);
+                      white-space: nowrap; }
+  .calc { font-size: 7.5pt; color: var(--muted); }
+  .was { display: block; font-size: 7.5pt; color: var(--muted); font-family: "Atkinson Hyperlegible Next", "DejaVu Sans", sans-serif;
+         font-weight: 400; margin-top: 0.5mm; white-space: normal; }
+  td.unit sup { font-size: 70%; line-height: 0; }
+  col.c-name { width: 38%; } col.c-value { width: 16%; } col.c-flag { width: 8%; }
+  col.c-unit { width: 14%; } col.c-range { width: 24%; }
+
+  .legend { margin-top: 4mm; font-size: 7.5pt; color: var(--muted); }
+  footer.sign { margin-top: 8mm; display: grid; grid-template-columns: 1fr 1fr; gap: 5mm;
+                break-inside: avoid; padding-top: 3mm; border-top: 0.5pt solid var(--rule); }
+  footer.sign .label { display: block; font-size: 7.5pt; color: var(--muted); }
+  footer.sign .who { display: block; font-weight: 500; margin-top: 0.3mm; }
+  .signatories { margin-top: 10mm; display: flex; gap: 12mm; break-inside: avoid; }
+  .signatories div { min-width: 50mm; padding-top: 8mm; border-top: 0.5pt solid var(--ink); }
+  .signatories .who { display: block; font-weight: 600; }
+  .signatories .label { display: block; font-size: 7.5pt; color: var(--muted); }
+  .generated { margin-top: 6mm; font-size: 7pt; color: var(--muted); }
+  {% block extra_style %}{% endblock %}
+</style>
+</head>
+<body>
+<p class="running">{{ request.lab_no }} · {{ patient.name }}</p>
+<header class="letterhead">
+  <div>
+    <p class="lab-name">{{ lab.name }}</p>
+    <div class="lab-contact">
+      {%- for part in lab.contact %}{{ part }}{% if not loop.last %} · {% endif %}{% endfor -%}
+    </div>
+  </div>
+  {% if lab.logo %}<img class="logo" src="{{ lab.logo }}" alt="">{% endif %}
+</header>
+
+<div class="title">
+  <h1>{{ section_name }}</h1>
+  <span class="kind {{ kind }}">{{ kind_label }}</span>
+</div>
+{% if kind == "amended" %}
+<p class="notice">This report replaces the one released on {{ first_released }}. Changed
+results show the value they replace and the reason.</p>
+{% elif kind == "preliminary" %}
+<p class="notice">Preliminary report: work on this sample continues. A final report will
+follow and replace it.</p>
+{% endif %}
+
+<dl class="facts">
+  <div class="wide"><dt>Patient</dt><dd>{{ patient.name }}</dd></div>
+  <div><dt>Sex · age</dt><dd>{{ patient.sex }} · {{ patient.age }}</dd></div>
+  <div><dt>Date of birth</dt><dd>{{ patient.dob }}</dd></div>
+  <div><dt>Lab no.</dt><dd class="mono">{{ request.lab_no }}</dd></div>
+  <div><dt>Hospital no.</dt><dd class="mono">{{ patient.hospital_no or "—" }}</dd></div>
+  <div><dt>Sample</dt><dd><span class="mono">{{ sample.barcode }}</span> · {{ sample.specimen }}</dd></div>
+  <div><dt>Requested by</dt><dd>{{ request.doctor or "—" }}</dd></div>
+  <div><dt>Collected</dt><dd>{{ sample.collected }}</dd></div>
+  <div><dt>Received</dt><dd>{{ sample.received }}</dd></div>
+  <div><dt>Released</dt><dd>{{ sample.released }}</dd></div>
+  <div><dt>Priority</dt><dd>{{ sample.priority }}</dd></div>
+  {% if request.clinical_details %}
+  <div class="full"><dt>Clinical details</dt><dd>{{ request.clinical_details }}</dd></div>
+  {% endif %}
+</dl>
+
+{% block results %}{% endblock %}
+
+{% block sign %}{% endblock %}
+
+{% if signatories %}
+<div class="signatories">
+  {% for s in signatories %}
+  <div><span class="who">{{ s.name }}</span><span class="label">{{ s.title }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+<p class="generated">Report version {{ version }}, generated {{ generated_at }}. Verified
+electronically by the named Chief Scientist. Powered by {{ platform_name }}.</p>
+</body>
+</html>

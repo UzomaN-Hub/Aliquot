@@ -28,7 +28,7 @@
 2. **Worklist:** section's received samples, STAT first, then due time.
 3. **Result entry:**
    - Chem path and haematology: grid entry, live flags, calculated values filled automatically.
-   - Microbiology: staged over days (microscopy → culture → organism ID → sensitivity). The Chief Scientist can release a **preliminary report** (e.g. Gram stain, "Culture in progress, final in 48 h") to the doctor; the patient link shows it marked "Preliminary". The final report replaces it and locks the result.
+   - Microbiology: staged over days (microscopy → culture → organism ID → sensitivity). The Chief Scientist can release a **preliminary report** (e.g. Gram stain, "Culture in progress, final in 48 h") to the doctor; the patient link shows it marked "Preliminary". The final report replaces it and locks the result. Built in decisions 056–059: the work is saved as versions on the microbiology workbench; the Chief Scientist sends preliminary reports, then verifies and releases (or sends back) there; amendments need a reason. Until messaging, preliminary reports are made and viewed in the app; patient links follow the final release.
 4. Critical value entered → inline warning; on save, escalation starts (flow 6).
 5. Save → sample moves to the verification queue.
 
@@ -57,6 +57,12 @@
 1. Opens link from WhatsApp → sees patient, test, value, flag.
 2. Taps "Acknowledge" → confirmation; escalation stops.
 3. No login, no other patient data visible.
+
+## 8b. Lab statement (Manager; decision 060)
+1. Lab statements → choose the period (up to a year), sections, and Summary or Detailed (every sample with its patient) → enter the authenticator code.
+2. The worker makes it; the list shows "Being made…" until it's ready.
+3. Read it on screen: a watermark shows the reader's name and the time. Every opening is audited.
+4. Download as PDF only with the code again and a written reason, both audited. Never emailed.
 
 ## 9. Daily report (automatic, n8n)
 07:00 each day → Manager and Chief Scientists receive yesterday's numbers: received, released, rejected (reasons), criticals and acknowledgement times, turnaround breaches.

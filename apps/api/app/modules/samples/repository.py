@@ -212,3 +212,39 @@ async def reached_since(
     for status, count in rows:
         found[status] = count
     return found
+
+
+# ── The lab statement (decision 060) ─────────────────────────────────────
+async def events_between(
+    session: AsyncSession,
+    statuses: tuple[SampleStatus, ...],
+    since: datetime,
+    until: datetime,
+) -> list[tuple[UUID, SampleStatus, datetime]]:
+    """(sample, status reached, when) for every event in [since, until), oldest first
+    (sample_events_status_at_idx)."""
+    rows = await session.execute(
+        select(SampleEvent.sample_id, SampleEvent.to_status, SampleEvent.at)
+        .where(
+            SampleEvent.to_status.in_(statuses),
+            SampleEvent.at >= since,
+            SampleEvent.at < until,
+        )
+        .order_by(SampleEvent.at)
+    )
+    return [(sample_id, status, at) for sample_id, status, at in rows]
+
+
+async def received_at(session: AsyncSession, sample_ids: list[UUID]) -> dict[UUID, datetime]:
+    """When each sample was first received, whenever that was (its turnaround starts)."""
+    if not sample_ids:
+        return {}
+    rows = await session.execute(
+        select(SampleEvent.sample_id, func.min(SampleEvent.at))
+        .where(
+            SampleEvent.sample_id.in_(sample_ids),
+            SampleEvent.to_status == SampleStatus.RECEIVED,
+        )
+        .group_by(SampleEvent.sample_id)
+    )
+    return {sample_id: at for sample_id, at in rows}

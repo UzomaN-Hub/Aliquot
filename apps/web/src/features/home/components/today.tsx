@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { formatKobo } from "@/lib/format/money";
@@ -17,7 +19,13 @@ export function TodayFigures({ lab }: { lab: string }) {
         <h2 id="today-heading" className="text-body-lg font-semibold">
           Today so far
         </h2>
-        <p className="text-caption text-ink-muted">Since midnight. Updated every minute.</p>
+        <p className="text-caption text-ink-muted">
+          Since midnight. Updated every minute. For any period:{" "}
+          <Link href={`/l/${lab}/statements`} className="underline underline-offset-4">
+            lab statements
+          </Link>
+          .
+        </p>
       </div>
       {today.isPending ? (
         <SkeletonGroup label="Loading today's figures">

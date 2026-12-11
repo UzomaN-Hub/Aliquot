@@ -1,0 +1,102 @@
+{% extends "_base.html" %}
+{# Medical Microbiology (decision 059): staged work as it stood when the report was made.
+   Everything printed comes from the versioned worksheet; names were copied from the
+   lab's own lists when the work was saved (decision 058). #}
+{% block extra_style %}
+  .part { margin-top: 3mm; break-inside: avoid; }
+  .part h3 { font: 600 9pt "Atkinson Hyperlegible Next"; margin: 0 0 1mm; color: var(--muted);
+             text-transform: none; }
+  .part p { margin: 0; }
+  table.reading td.label { width: 38%; color: var(--muted); }
+  .isolate { margin-top: 3mm; break-inside: avoid; }
+  .isolate .organism { font-weight: 600; font-style: italic; }
+  table.sir td.result { font-family: "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", monospace;
+                        font-weight: 700; width: 14%; }
+  table.sir td.result.r { color: var(--eosin); }
+  table.sir td.num { font-family: "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", monospace;
+                     color: var(--muted); width: 14%; }
+{% endblock %}
+
+{% block results %}
+{% for test in tests %}
+<section class="test">
+  <h2>{{ test.name }}</h2>
+
+  {% if test.macroscopy %}
+  <div class="part"><h3>Macroscopy</h3><p>{{ test.macroscopy }}</p></div>
+  {% endif %}
+
+  {% if test.microscopy %}
+  <div class="part">
+    <h3>Microscopy</h3>
+    <table class="reading">
+      <tbody>
+      {% for row in test.microscopy %}
+        <tr><td class="label">{{ row.name }}</td><td>{{ row.value }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if test.gram %}
+  <div class="part">
+    <h3>Gram stain</h3>
+    {% for line in test.gram %}<p>{{ line }}</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="part">
+    <h3>Culture</h3>
+    <p>{{ test.culture }}{% if test.culture_note %}. {{ test.culture_note }}{% endif %}</p>
+  </div>
+
+  {% for isolate in test.isolates %}
+  <div class="isolate">
+    <p><span class="organism">{{ isolate.organism }}</span> · {{ isolate.detail }}</p>
+    {% if isolate.lines %}
+    <table class="sir">
+      <thead><tr><th>Antibiotic</th><th>Result</th><th>Zone (mm)</th>{% if test.any_mic %}<th>MIC</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for line in isolate.lines %}
+        <tr>
+          <td>{{ line.antibiotic }}</td>
+          <td class="result{% if line.resistant %} r{% endif %}">{{ line.result }}</td>
+          <td class="num">{{ line.zone }}</td>
+          {% if test.any_mic %}<td class="num">{{ line.mic }}</td>{% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if test.comment %}
+  <div class="part"><h3>Comment</h3><p>{{ test.comment }}</p></div>
+  {% endif %}
+  {% for reason in test.reasons %}
+  <p class="legend">Reason for amendment: {{ reason }}</p>
+  {% endfor %}
+</section>
+{% endfor %}
+
+{% if tests | selectattr("isolates") | list %}
+<p class="legend">Sensitivity: S sensitive · I intermediate · R resistant.</p>
+{% endif %}
+{% endblock %}
+
+{% block sign %}
+<footer class="sign">
+  <div><span class="label">Work recorded by</span><span class="who">{{ entered_by or "—" }}</span></div>
+  {% if kind == "preliminary" %}
+  <div><span class="label">Preliminary report sent by</span><span class="who">{{ preliminary_by or "—" }}, Chief Scientist, {{ preliminary_at }}</span></div>
+  {% else %}
+  <div><span class="label">Verified and released by</span><span class="who">{{ verified_by or "—" }}, Chief Scientist, {{ released_at }}</span></div>
+  {% endif %}
+  {% if kind == "amended" and amended_by %}
+  <div></div>
+  <div><span class="label">Amended by</span><span class="who">{{ amended_by }}, Chief Scientist, {{ amended_at }}</span></div>
+  {% endif %}
+</footer>
+{% endblock %}

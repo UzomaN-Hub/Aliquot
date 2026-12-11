@@ -21,7 +21,7 @@ export const auditPageSchema = z.object({
 export type AuditItem = z.infer<typeof auditItemSchema>;
 export type AuditPage = z.infer<typeof auditPageSchema>;
 
-export type AuditArea = "results" | "samples" | "front_desk" | "staff" | "catalogue";
+export type AuditArea = "results" | "samples" | "front_desk" | "staff" | "catalogue" | "statements";
 
 export type AuditFilters = {
   area: AuditArea | "";
@@ -37,4 +37,5 @@ export const areaLabels: Record<AuditArea, string> = {
   front_desk: "Front desk",
   staff: "Staff and sign-in",
   catalogue: "Catalogue and settings",
+  statements: "Lab statements",
 };

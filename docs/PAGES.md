@@ -38,7 +38,7 @@
 20. Section worklist
 21. Result entry — Chemical Pathology
 22. Result entry — Haematology
-23. Microbiology workbench (microscopy → culture → ID → sensitivity)
+23. Microbiology workbench (microscopy → culture → ID → sensitivity; `/samples/<id>/micro`, saved as versions, decision 057)
 24. Verification queue
 25. Result review and verify
 26. Amend released result
@@ -50,7 +50,7 @@
 30. Test editor (parameters, units, ranges, critical limits)
 31. Organisms and antibiotics (`/catalogue/microbiology`; the lab's lists and panels, decision 056)
 32. Branding and lab settings (decision 046); **Landing page editor** at `/settings/landing` (decision 055)
-33. Reports
+33. Reports: **lab statements** at `/statements` (period, sections, summary or detailed; authenticator code to make and to download; read on screen with a watermark; decision 060)
 34. Audit log
 
 ## G. Public (no login) — 3
