@@ -1,23 +1,36 @@
 """Home, by role (PAGES 9, decision 053).
 
 Home only reads: it gathers short lists from other modules' services, inside one
-lab-scoped transaction, and changes nothing. Front Desk's Home answers the three
-questions of the front desk: whose results can I give out, whose samples are still to
-be taken, and who still has to pay.
+lab-scoped transaction, and changes nothing.
+- Front Desk: whose results can I give out, whose samples are still to be taken, and
+  who still has to pay (decision 053).
+- Scientists and Chief Scientists: how much is waiting in my sections, how much is
+  late or STAT, and (Chief Scientists) how much is waiting for me to verify (054).
+- The Manager: today so far, from the lab's midnight (054).
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Final
 from uuid import UUID
 
 from app.core.db import lab_transaction
+from app.core.enums import Section
 from app.core.errors import AppError
 from app.core.security import AccessClaims
 from app.modules.delivery import service as delivery
-from app.modules.home.schemas import CollectItem, FrontDeskHome, PayItem, ReadyItem
+from app.modules.home.schemas import (
+    BenchHome,
+    BenchSection,
+    CollectItem,
+    FrontDeskHome,
+    PayItem,
+    ReadyItem,
+    Today,
+)
 from app.modules.patients import service as patients
 from app.modules.requests import service as requests
 from app.modules.samples import service as samples
+from app.modules.tenants import service as tenants
 
 READY_DAYS: Final = 3  # released in the last 3 days: patients come back within a day or two
 LIST_SIZE: Final = 30
@@ -85,4 +98,47 @@ async def front_desk(claims: AccessClaims) -> FrontDeskHome:
             for r in to_pay
         ],
         ready_days=READY_DAYS,
+    )
+
+
+async def bench(claims: AccessClaims) -> BenchHome:
+    """The caller's own sections. Lab Scientists never verify, so they get no
+    "to verify" figure (ROLES.md)."""
+    if not {"lab_scientist", "chief_scientist"} & set(claims.roles):
+        raise AppError(403, "forbidden", "This page is for the scientists of a section.")
+    chief = "chief_scientist" in claims.roles
+    sections = [Section(s) for s in sorted(claims.sections)]
+    async with lab_transaction(claims.lab_id) as session:
+        counts = await samples.bench_counts(session, sections)
+    return BenchHome(
+        sections=[
+            BenchSection(
+                section=section,
+                waiting=counts[section].waiting,
+                overdue=counts[section].overdue,
+                stat=counts[section].stat,
+                to_verify=counts[section].to_verify if chief else None,
+            )
+            for section in sections
+        ]
+    )
+
+
+async def today(claims: AccessClaims) -> Today:
+    """The Manager's figures for today, from midnight in the lab's own timezone."""
+    if "manager" not in claims.roles:
+        raise AppError(403, "forbidden", "Today's figures are for the Manager.")
+    async with lab_transaction(claims.lab_id) as session:
+        zone = await tenants.lab_timezone(session, claims.lab_id)
+        midnight = datetime.combine(datetime.now(zone).date(), time.min, tzinfo=zone)
+        since = midnight.astimezone(UTC)
+        made, taken = await requests.today_counts(session, since)
+        reached = await samples.reached_since(session, since)
+    return Today(
+        since=since,
+        requests=made,
+        received=reached["received"],
+        released=reached["released"],
+        rejected=reached["rejected"],
+        paid_kobo=taken,
     )

@@ -466,3 +466,8 @@ async def awaiting_payment(session: AsyncSession, limit: int) -> list[PaymentDue
         PaymentDue(r.id, r.lab_no, r.patient_id, r.amount_kobo, r.created_at)
         for r in await repository.awaiting_payment(session, limit)
     ]
+
+
+async def today_counts(session: AsyncSession, since: datetime) -> tuple[int, int]:
+    """(requests made, kobo taken) since `since` (the lab's midnight)."""
+    return await repository.today_counts(session, since)

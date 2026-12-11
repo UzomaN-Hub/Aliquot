@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.requests.models import LabRequest, PaymentStatus, RequestItem
@@ -78,3 +78,17 @@ async def awaiting_payment(session: AsyncSession, limit: int) -> list[LabRequest
             .limit(limit)
         )
     )
+
+
+async def today_counts(session: AsyncSession, since: datetime) -> tuple[int, int]:
+    """(requests made, kobo taken) since `since`: requests_created_idx and
+    requests_paid_at_idx. The Manager's Home, decision 054."""
+    made = await session.scalar(
+        select(func.count()).select_from(LabRequest).where(LabRequest.created_at >= since)
+    )
+    taken = await session.scalar(
+        select(func.coalesce(func.sum(LabRequest.amount_kobo), 0)).where(
+            LabRequest.paid_at >= since
+        )
+    )
+    return int(made or 0), int(taken or 0)
