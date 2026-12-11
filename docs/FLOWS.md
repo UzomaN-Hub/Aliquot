@@ -28,7 +28,7 @@
 2. **Worklist:** section's received samples, STAT first, then due time.
 3. **Result entry:**
    - Chem path and haematology: grid entry, live flags, calculated values filled automatically.
-   - Microbiology: staged over days (microscopy → culture → organism ID → sensitivity). The Chief Scientist can release a **preliminary report** (e.g. Gram stain, "Culture in progress, final in 48 h") to the doctor; the patient link shows it marked "Preliminary". The final report replaces it and locks the result.
+   - Microbiology: staged over days (microscopy → culture → organism ID → sensitivity). The Chief Scientist can release a **preliminary report** (e.g. Gram stain, "Culture in progress, final in 48 h") to the doctor; the patient link shows it marked "Preliminary". The final report replaces it and locks the result. Built in decisions 056–059: the work is saved as versions on the microbiology workbench; the Chief Scientist sends preliminary reports, then verifies and releases (or sends back) there; amendments need a reason. Until messaging, preliminary reports are made and viewed in the app; patient links follow the final release.
 4. Critical value entered → inline warning; on save, escalation starts (flow 6).
 5. Save → sample moves to the verification queue.
 

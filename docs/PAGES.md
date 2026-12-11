@@ -38,7 +38,7 @@
 20. Section worklist
 21. Result entry — Chemical Pathology
 22. Result entry — Haematology
-23. Microbiology workbench (microscopy → culture → ID → sensitivity)
+23. Microbiology workbench (microscopy → culture → ID → sensitivity; `/samples/<id>/micro`, saved as versions, decision 057)
 24. Verification queue
 25. Result review and verify
 26. Amend released result
