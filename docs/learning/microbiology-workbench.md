@@ -17,6 +17,9 @@ The fix is called **optimistic concurrency**: assume collisions are rare, but de
 
 "Pessimistic" locking (marking the sample as being edited) is the alternative, but a lock left behind by a closed tab blocks everyone. The version check costs nothing until two people really collide.
 
+## Names copied by the server (decision 058)
+An organism or antibiotic picked at the bench is sent as an id. On every save the server looks it up in the lab's own list, refuses ids that aren't the lab's, and copies the **name** into the worksheet. Why copy? Because a report must say what the list said when the work was done, even if the Manager renames or retires the entry later. And the browser's own idea of the name is never trusted.
+
 ## Trimming text: on save, not on every key
 The fields keep exactly what you type and trim only when saving. Trimming on each keystroke removed the space you just typed, so "20-25 /HPF" became "20-25/HPF". The workbench screen test caught it.
 

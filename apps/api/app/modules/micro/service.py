@@ -379,10 +379,74 @@ ON_BENCH = (SampleStatus.RECEIVED, SampleStatus.IN_PROGRESS, SampleStatus.RESULT
 
 
 def stage_of(work: MicroWork) -> MicroStage:
-    """How far the work has gone. Organism ID and sensitivity come in Stage 13."""
+    """How far the work has gone: the furthest step with something recorded."""
+    if any(s.result for i in work.isolates for s in i.susceptibilities):
+        return MicroStage.SENSITIVITY
+    if work.isolates:
+        return MicroStage.IDENTIFICATION
     if work.culture.result != "pending":
         return MicroStage.CULTURE
     return MicroStage.MICROSCOPY
+
+
+GROWS = ("growth", "mixed_growth")
+
+
+def not_ready(work: MicroWork) -> None:
+    """What still stops a culture going to verification once its plates are read."""
+    if work.culture.result == "growth" and not work.isolates:
+        raise AppError(
+            409,
+            "no_organism",
+            "The culture grew: add the organism before sending it for verification.",
+        )
+    for isolate in work.isolates:
+        unread = [s.antibiotic for s in isolate.susceptibilities if s.result is None]
+        if unread:
+            raise AppError(
+                409,
+                "sensitivity_not_read",
+                f"Read or remove {', '.join(unread[:3])}{'…' if len(unread) > 3 else ''} "
+                f"for {isolate.organism}.",
+            )
+
+
+async def _checked(session: AsyncSession, work: MicroWork) -> MicroWork:
+    """The worksheet as it will be stored: organisms and antibiotics must be the lab's
+    own, and their names are copied in from the lab's lists (decision 058)."""
+    if work.isolates and work.culture.result not in GROWS:
+        raise AppError(
+            422,
+            "isolate_without_growth",
+            "Set the culture result to growth before adding organisms.",
+        )
+    organisms = {o.id: o for o in await repository.organisms(session)}
+    antibiotics = {a.id: a for a in await repository.antibiotics(session)}
+    isolates = []
+    for isolate in work.isolates:
+        organism = organisms.get(isolate.organism_id)
+        if organism is None:
+            raise AppError(422, "unknown_organism", "Pick the organism from your lab's list.")
+        seen: set[UUID] = set()
+        lines = []
+        for line in isolate.susceptibilities:
+            antibiotic = antibiotics.get(line.antibiotic_id)
+            if antibiotic is None:
+                raise AppError(422, "unknown_antibiotic", "Pick antibiotics from your lab's list.")
+            if line.antibiotic_id in seen:
+                raise AppError(
+                    422,
+                    "antibiotic_twice",
+                    f"{antibiotic.name} is listed twice for {organism.name}.",
+                )
+            seen.add(line.antibiotic_id)
+            lines.append(line.model_copy(update={"antibiotic": antibiotic.name}))
+        isolates.append(
+            isolate.model_copy(
+                update={"organism": organism.name, "gram": organism.gram, "susceptibilities": lines}
+            )
+        )
+    return work.model_copy(update={"isolates": isolates})
 
 
 def _micro_only(sample: EntrySample) -> None:
@@ -496,7 +560,8 @@ async def save_work(
                 id=uuid7(), lab_id=claims.lab_id, sample_id=sample.id, test_id=test_id
             )
             await repository.add(session, report)
-        stage = stage_of(body.work)
+        checked = await _checked(session, body.work)
+        stage = stage_of(checked)
         version = report.current_version + 1
         await repository.add(
             session,
@@ -506,7 +571,7 @@ async def save_work(
                 report_id=report.id,
                 version=version,
                 stage=stage,
-                work=body.work.model_dump(mode="json"),
+                work=checked.model_dump(mode="json"),
                 entered_by=claims.user_id,
             ),
         )
@@ -559,12 +624,14 @@ async def ready(
         for test_id in sample.test_ids:
             report = by_test.get(test_id)
             saved = latest.get(report.id) if report else None
-            if saved is None or MicroWork.model_validate(saved.work).culture.result == "pending":
+            work = MicroWork.model_validate(saved.work) if saved else None
+            if work is None or work.culture.result == "pending":
                 raise AppError(
                     409,
                     "culture_not_read",
                     "Read every test's culture before sending it for verification.",
                 )
+            not_ready(work)
         status = await samples.mark_results(session, claims, client, sample.id, complete=True)
         return ReadyOut(status=status.value)
 

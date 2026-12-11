@@ -118,6 +118,34 @@ class Culture(BaseModel):
     note: str | None = Field(default=None, max_length=300)
 
 
+class Susceptibility(BaseModel):
+    """One antibiotic against one isolate (decision 058). `result` is None until read.
+    The name is copied in by the server from the lab's own list, never taken from
+    the browser, so the report says what the lab's list said when it was saved."""
+
+    antibiotic_id: UUID
+    antibiotic: str = Field(default="", max_length=120, description="Filled in by the server.")
+    result: Literal["S", "I", "R"] | None = None
+    zone_mm: int | None = Field(default=None, ge=0, le=60)
+    mic: str | None = Field(default=None, max_length=20, description="e.g. <=0.25, 8")
+
+
+class Isolate(BaseModel):
+    """An organism grown from the culture, and its sensitivities (decision 058)."""
+
+    organism_id: UUID
+    organism: str = Field(default="", max_length=120, description="Filled in by the server.")
+    gram: str = Field(default="", max_length=3, description="Filled in by the server.")
+    growth: Literal["scanty", "light", "moderate", "heavy"]
+    colony_count: str | None = Field(
+        default=None, max_length=40, description="e.g. >10^5 CFU/mL (urine)"
+    )
+    panel: str | None = Field(
+        default=None, max_length=120, description="The panel the antibiotics came from."
+    )
+    susceptibilities: list[Susceptibility] = Field(default_factory=list, max_length=40)
+
+
 class MicroWork(BaseModel):
     """The whole worksheet. Saved as one version each time (never edited)."""
 
@@ -125,6 +153,7 @@ class MicroWork(BaseModel):
     microscopy: Microscopy = Field(default_factory=Microscopy)
     gram_stain: list[GramFinding] = Field(default_factory=list, max_length=6)
     culture: Culture = Field(default_factory=Culture)
+    isolates: list[Isolate] = Field(default_factory=list, max_length=4)
     comment: str | None = Field(default=None, max_length=1000)
 
 

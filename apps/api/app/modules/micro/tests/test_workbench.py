@@ -118,7 +118,7 @@ def test_reading_the_plates_then_sending_for_verification(
     early = _send(client, "POST", ready_url, micro["scientist"])
     assert (early.status_code, early.json()["code"]) == (409, "culture_not_read")
 
-    read = DAY_ONE | {"culture": {"result": "growth", "media": ["CLED"], "incubated_hours": 24}}
+    read = DAY_ONE | {"culture": {"result": "no_growth", "media": ["CLED"], "incubated_hours": 48}}
     day_two = _save(client, micro, read, 1).json()
     assert [(t["version"], t["stage"]) for t in day_two["tests"]] == [(2, "culture")]
     assert [h["version"] for h in day_two["tests"][0]["history"]] == [2, 1]  # newest first
