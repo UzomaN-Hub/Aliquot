@@ -11,7 +11,11 @@ child's result gets no automatic flag (and the result screen will say so), which
 safer than a wrong one.
 
 Prices are not set: each lab enters its own, and a test without a price can't be
-requested (Stage 5). Haematology and Microbiology defaults arrive in their stages.
+requested (Stage 5). Haematology arrived in Stage 11 (decision 047).
+
+Microbiology tests (decision 056) have no result fields: their work is staged
+(microscopy, culture, identification, sensitivity) on the microbiology workbench, and
+the lab's organisms and antibiotics are its own lists, loaded separately.
 
 Accepted 2 Dec 2026 by Uzoma (medical lab scientist) as editable starting points:
 every lab sets its own ranges in the catalogue editor, so these are where a lab
@@ -79,10 +83,17 @@ SPECIMENS: tuple[DefaultSpecimen, ...] = (
     DefaultSpecimen("SERUM", "Serum", "Plain or serum-separator (gel) tube"),
     DefaultSpecimen("FLUORIDE", "Fluoride plasma", "Fluoride oxalate tube"),
     DefaultSpecimen("EDTA", "EDTA whole blood", "EDTA tube"),
+    DefaultSpecimen("URINE", "Urine (midstream)", "Sterile universal container"),
+    DefaultSpecimen("STOOL", "Stool", "Sterile wide-mouth stool container"),
+    DefaultSpecimen("SWAB", "Swab", "Sterile swab in transport medium"),
+    DefaultSpecimen("SPUTUM", "Sputum", "Sterile wide-mouth container"),
+    DefaultSpecimen("BLOODCX", "Blood for culture", "Blood culture bottle"),
 )
 
 CHEM = Section.CHEM_PATH
 HAEM = Section.HAEMATOLOGY
+MICRO = Section.MICROBIOLOGY
+DAYS = 24 * 60  # turnaround in minutes
 # Cell counts: the multiplication sign and superscripts are the units' real spelling,
 # printed exactly like this on reports (our fonts have every character; tested).
 PER_L_E9 = "×10⁹/L"  # noqa: RUF001
@@ -457,4 +468,14 @@ TESTS: tuple[DefaultTest, ...] = (
             ),
         ),
     ),
+    # ── Microbiology (decision 056): staged work, no result fields ──────────
+    DefaultTest(MICRO, "UMCS", "Urine microscopy, culture and sensitivity", "URINE", 3 * DAYS),
+    DefaultTest(MICRO, "SMCS", "Stool microscopy, culture and sensitivity", "STOOL", 3 * DAYS),
+    DefaultTest(MICRO, "WMCS", "Wound swab microscopy, culture and sensitivity", "SWAB", 3 * DAYS),
+    DefaultTest(
+        MICRO, "HVS", "High vaginal swab microscopy, culture and sensitivity", "SWAB", 3 * DAYS
+    ),
+    DefaultTest(MICRO, "THROAT", "Throat swab culture and sensitivity", "SWAB", 3 * DAYS),
+    DefaultTest(MICRO, "SPMCS", "Sputum microscopy, culture and sensitivity", "SPUTUM", 3 * DAYS),
+    DefaultTest(MICRO, "BCS", "Blood culture and sensitivity", "BLOODCX", 7 * DAYS),
 )

@@ -48,11 +48,21 @@ export function CatalogueList() {
             </p>
           )}
         </div>
-        {isManager && all.length > 0 && (
-          <Button asChild>
-            <Link href={`/l/${lab}/catalogue/new`}>Add a test</Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-6">
+          {sections.includes("microbiology") && (
+            <Link
+              href={`/l/${lab}/catalogue/microbiology`}
+              className="text-body font-medium text-ink underline underline-offset-4"
+            >
+              Organisms and antibiotics
+            </Link>
+          )}
+          {isManager && all.length > 0 && (
+            <Button asChild>
+              <Link href={`/l/${lab}/catalogue/new`}>Add a test</Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       {tests.isPending && <CatalogueSkeleton />}

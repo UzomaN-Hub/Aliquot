@@ -128,3 +128,46 @@ def test_platform_role_has_no_access_to_staff_or_sessions(
                 db.execute(text(f"SELECT count(*) FROM {table}"))  # noqa: S608  # fixed names
     finally:
         db.execute(text("RESET ROLE"))
+
+
+def test_every_lab_table_has_forced_row_level_security(db: Connection) -> None:
+    """CLAUDE.md: every lab-owned table has RLS enabled AND forced, with a policy, in
+    the same migration that creates it. Checked for all tables, including ones added
+    later, so a new table can't ship without it."""
+    rows = db.execute(
+        text(
+            """
+        SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+               (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
+                        AND a.attname = 'lab_id' AND NOT a.attisdropped)
+        """
+        )
+    ).all()
+    assert len(rows) > 30  # the check found the lab tables at all
+    unprotected = [r.relname for r in rows if not (r.relrowsecurity and r.relforcerowsecurity)]
+    without_policy = [r.relname for r in rows if r.policies == 0]
+    assert unprotected == [] and without_policy == []
+
+
+def test_partitions_are_reached_only_through_their_parent(db: Connection) -> None:
+    """A partition (audit_log_2026_12, …) has no policy of its own: the parent's applies
+    when it is read through the parent. So the app role must have no rights on a
+    partition directly."""
+    reachable = (
+        db.execute(
+            text(
+                """
+        SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relispartition
+           AND (has_table_privilege('aliquot_app', c.oid, 'SELECT')
+             OR has_table_privilege('aliquot_app', c.oid, 'INSERT'))
+        """
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert reachable == []

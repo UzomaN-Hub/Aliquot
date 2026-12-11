@@ -48,7 +48,7 @@
 28. Add / edit staff (roles, sections)
 29. Test catalogue
 30. Test editor (parameters, units, ranges, critical limits)
-31. Organisms and antibiotics
+31. Organisms and antibiotics (`/catalogue/microbiology`; the lab's lists and panels, decision 056)
 32. Branding and lab settings (decision 046); **Landing page editor** at `/settings/landing` (decision 055)
 33. Reports
 34. Audit log

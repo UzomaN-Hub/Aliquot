@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import lab_transaction
+from app.core.enums import Section
 from app.core.errors import AppError
 from app.core.ids import uuid7
 from app.core.security import AccessClaims
@@ -155,6 +156,13 @@ async def _load(
     else:
         lab_id = claims.lab_id
         sample = await samples.for_entry(session, claims, sample_id, lock=lock)
+        if sample.section is Section.MICROBIOLOGY:
+            # Staged work over days, not a grid of values (decision 056).
+            raise AppError(
+                409,
+                "micro_workbench",
+                "Microbiology work is recorded on the microbiology workbench.",
+            )
     request = await requests.for_bench(session, sample.request_id)
     patient = await _patient(session, lab_id, request.patient_id, sample.collected_at)
     tests = await catalogue.entry_definitions(session, sample.test_ids)
