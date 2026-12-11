@@ -1,7 +1,15 @@
 import { withLabToken } from "@/features/auth/api";
 import { ApiError, apiRequest, NETWORK_ERROR } from "@/lib/api/client";
 
-import { labSettingsSchema, type LabSettings, type Signatory } from "./schemas";
+import type { z } from "zod";
+
+import {
+  labSettingsSchema,
+  landingSchema,
+  type Landing,
+  type LandingForm,
+  type Signatory,
+} from "./schemas";
 
 export type SettingsPatch = Partial<{
   legal_name: string;
@@ -30,25 +38,57 @@ export const updateSettings = (lab: string, body: SettingsPatch, key: string) =>
 
 /** The logo goes as a file upload (multipart), not JSON. */
 export const uploadLogo = (lab: string, file: File, key: string) =>
-  withLabToken(lab, (token) => sendLogo("PUT", token, key, file));
+  withLabToken(lab, (token) =>
+    sendFile("/lab/logo", "logo", labSettingsSchema, "PUT", token, key, file),
+  );
 
 export const removeLogo = (lab: string, key: string) =>
-  withLabToken(lab, (token) => sendLogo("DELETE", token, key));
+  withLabToken(lab, (token) =>
+    sendFile("/lab/logo", "logo", labSettingsSchema, "DELETE", token, key),
+  );
 
-async function sendLogo(
+// ── The landing page (decision 055) ──────────────────────────────────────
+export const getLanding = (lab: string) =>
+  withLabToken(lab, (token) => apiRequest("/lab/landing", landingSchema, { accessToken: token }));
+
+export const updateLanding = (lab: string, body: LandingForm, key: string) =>
+  withLabToken(lab, (token) =>
+    apiRequest("/lab/landing", landingSchema, {
+      method: "PUT",
+      accessToken: token,
+      headers: { "Idempotency-Key": key },
+      body,
+    }),
+  );
+
+export const uploadBackground = (lab: string, file: File, key: string): Promise<Landing> =>
+  withLabToken(lab, (token) =>
+    sendFile("/lab/landing/background", "background", landingSchema, "PUT", token, key, file),
+  );
+
+export const removeBackground = (lab: string, key: string): Promise<Landing> =>
+  withLabToken(lab, (token) =>
+    sendFile("/lab/landing/background", "background", landingSchema, "DELETE", token, key),
+  );
+
+/** A picture goes as a file upload (multipart), not JSON. */
+async function sendFile<T>(
+  path: string,
+  field: string,
+  schema: z.ZodType<T>,
   method: "PUT" | "DELETE",
   token: string,
   key: string,
   file?: File,
-): Promise<LabSettings> {
+): Promise<T> {
   let body: FormData | undefined;
   if (file) {
     body = new FormData();
-    body.append("logo", file);
+    body.append(field, file);
   }
   let response: Response;
   try {
-    response = await fetch("/api/v1/lab/logo", {
+    response = await fetch(`/api/v1${path}`, {
       method,
       credentials: "same-origin",
       cache: "no-store",
@@ -68,5 +108,5 @@ async function sendLogo(
       error?.field,
     );
   }
-  return labSettingsSchema.parse(json);
+  return schema.parse(json);
 }

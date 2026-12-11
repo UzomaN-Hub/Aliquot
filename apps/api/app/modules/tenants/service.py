@@ -23,7 +23,14 @@ from app.modules.idempotency.service import request_hash
 from app.modules.tenants import repository
 from app.modules.tenants.models import Lab
 from app.modules.tenants.repository import PublicLab as PublicLab  # re-exported
-from app.modules.tenants.schemas import LabSettingsOut, LabSettingsUpdate, Signatory
+from app.modules.tenants.schemas import (
+    LabSettingsOut,
+    LabSettingsUpdate,
+    LandingContent,
+    LandingOut,
+    PublicLanding,
+    Signatory,
+)
 
 if TYPE_CHECKING:
     from app.modules.auth.service import ClientInfo
@@ -471,14 +478,14 @@ async def update_lab_settings(
         return await idempotency.run_once(session, claims, key, fingerprint, action)
 
 
-def _image_type(data: bytes) -> str:
+def _image_type(data: bytes, what: str = "logo") -> str:
     """PNG or JPEG only, judged by the file's first bytes, never its name. SVG is
     refused: an SVG can carry script."""
     if data.startswith(_PNG):
         return "png"
     if data.startswith(_JPEG):
         return "jpg"
-    raise AppError(422, "logo_type", "Upload the logo as a PNG or JPEG image.", "logo")
+    raise AppError(422, f"{what}_type", f"Upload the {what} as a PNG or JPEG image.", what)
 
 
 async def set_logo(claims: AccessClaims, data: bytes, client: "ClientInfo") -> LabSettingsOut:
@@ -548,3 +555,166 @@ async def public_logo(slug: str) -> tuple[bytes, str]:
     except storage.StorageError as error:
         raise AppError(404, "no_logo", "This lab's logo isn't available.") from error
     return data, "image/png" if lab.logo_key.endswith(".png") else "image/jpeg"
+
+
+# ── The lab's public landing page (decision 055) ─────────────────────────
+MAX_BACKGROUND_BYTES = 3 * 1024 * 1024
+_LANDING_TEXT = ("template", "statement", "about", "mission", "vision")
+
+
+def _landing(settings: dict[str, Any]) -> dict[str, Any]:
+    """The stored landing content, with defaults: every lab has a page from the day it
+    joins, even before the Manager writes anything."""
+    raw = settings.get("landing")
+    stored: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    content = LandingContent.model_validate(
+        {k: stored.get(k) for k in _LANDING_TEXT if stored.get(k) is not None}
+    )
+    return content.model_dump() | {"background_key": stored.get("background_key")}
+
+
+def _landing_out(lab: Lab) -> LandingOut:
+    landing = _landing(lab.settings or {})
+    return LandingOut(
+        slug=lab.slug,
+        background_version=logo_version(landing.pop("background_key")),
+        **landing,
+    )
+
+
+async def lab_landing(claims: AccessClaims) -> LandingOut:
+    _manager(claims)
+    async with lab_transaction(claims.lab_id) as session:
+        lab = await repository.get_lab(session, claims.lab_id)
+        if lab is None:
+            raise lab_not_found()
+        return _landing_out(lab)
+
+
+async def update_landing(
+    claims: AccessClaims, body: LandingContent, key: str | None, client: "ClientInfo"
+) -> LandingOut | dict[str, Any]:
+    """The template and the words. Blank text clears a part; it then isn't shown."""
+    _manager(claims)
+    new = {k: (v.strip() or None) if isinstance(v, str) else v for k, v in body}
+
+    async def action() -> LandingOut:
+        lab = await repository.get_lab(session, claims.lab_id, lock=True)
+        if lab is None:
+            raise lab_not_found()
+        settings = dict(lab.settings or {})
+        current = _landing(settings)
+        before = {k: current[k] for k in _LANDING_TEXT if current[k] != new[k]}
+        after = {k: new[k] for k in before}
+        if after:
+            settings["landing"] = dict(settings.get("landing") or {}) | after
+            lab.settings = settings
+            lab.updated_at = datetime.now(UTC)
+            await session.flush()
+            await audit.record(
+                session,
+                lab_id=claims.lab_id,
+                actor_type=ActorType.USER,
+                actor_id=claims.user_id,
+                action="lab.landing_updated",
+                entity="lab",
+                entity_id=claims.lab_id,
+                before=before,
+                after=after,
+                ip=client.ip,
+            )
+        return _landing_out(lab)
+
+    fingerprint = request_hash(["lab-landing", body.model_dump(mode="json")])
+    async with lab_transaction(claims.lab_id) as session:
+        return await idempotency.run_once(session, claims, key, fingerprint, action)
+
+
+async def set_background(claims: AccessClaims, data: bytes, client: "ClientInfo") -> LandingOut:
+    """The landing page's background picture: PNG or JPEG, 3 MB at most."""
+    _manager(claims)
+    if not data:
+        raise AppError(422, "background_empty", "Choose a picture.", "background")
+    if len(data) > MAX_BACKGROUND_BYTES:
+        raise AppError(
+            422, "background_too_large", "The picture must be 3 MB or smaller.", "background"
+        )
+    kind = _image_type(data, "background")
+    key = f"labs/{claims.lab_id}/background/{uuid7()}.{kind}"
+    await storage.put(key, data, "image/png" if kind == "png" else "image/jpeg")
+    return await _set_background_key(claims, key, client, size=len(data))
+
+
+async def remove_background(claims: AccessClaims, client: "ClientInfo") -> LandingOut:
+    """Stops showing the picture; the page falls back to the lab's colours."""
+    _manager(claims)
+    return await _set_background_key(claims, None, client)
+
+
+async def _set_background_key(
+    claims: AccessClaims, key: str | None, client: "ClientInfo", size: int | None = None
+) -> LandingOut:
+    async with lab_transaction(claims.lab_id) as session:
+        lab = await repository.get_lab(session, claims.lab_id, lock=True)
+        if lab is None:
+            raise lab_not_found()
+        settings = dict(lab.settings or {})
+        landing = dict(settings.get("landing") or {})
+        previous = landing.get("background_key")
+        if previous != key:
+            landing["background_key"] = key
+            settings["landing"] = landing
+            lab.settings = settings
+            lab.updated_at = datetime.now(UTC)
+            await session.flush()
+            await audit.record(
+                session,
+                lab_id=claims.lab_id,
+                actor_type=ActorType.USER,
+                actor_id=claims.user_id,
+                action="lab.background_changed" if key else "lab.background_removed",
+                entity="lab",
+                entity_id=claims.lab_id,
+                before={"background_key": previous},
+                after={"background_key": key, "bytes": size} if key else None,
+                ip=client.ip,
+            )
+        return _landing_out(lab)
+
+
+async def public_landing(slug: str) -> PublicLanding:
+    """The lab's public page. A suspended or closed lab still has a page: it says so,
+    and offers no sign-in (the page decides from `status`)."""
+    if not _SLUG.match(slug):
+        raise lab_not_found()
+    async with transaction() as session:
+        row = await repository.get_public_landing(session, slug)
+    if row is None:
+        raise lab_not_found()
+    landing = _landing({"landing": row.landing})
+    return PublicLanding(
+        name=row.name,
+        slug=row.slug,
+        status=row.status,
+        logo_version=logo_version(row.logo_key),
+        background_version=logo_version(landing.pop("background_key")),
+        address=row.address,
+        phone=row.phone,
+        email=row.email,
+        **landing,
+    )
+
+
+async def public_background(slug: str) -> tuple[bytes, str]:
+    if not _SLUG.match(slug):
+        raise lab_not_found()
+    async with transaction() as session:
+        row = await repository.get_public_landing(session, slug)
+    key = _landing({"landing": row.landing})["background_key"] if row else None
+    if not key:
+        raise AppError(404, "no_background", "This lab has no background picture.")
+    try:
+        data = await storage.get(key)
+    except storage.StorageError as error:
+        raise AppError(404, "no_background", "This lab's picture isn't available.") from error
+    return data, "image/png" if key.endswith(".png") else "image/jpeg"

@@ -52,7 +52,7 @@ test("lab Manager: set up two-step sign-in, then sign in with a code and a recov
   await expect(proceed).toBeDisabled();
   await page.getByLabel("I've saved these codes somewhere safe").check();
   await proceed.click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("E2E");
   await signOut();
 
@@ -61,7 +61,7 @@ test("lab Manager: set up two-step sign-in, then sign in with a code and a recov
   await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
   await page.getByLabel("6-digit code").fill(totp(key, Date.now() + NEXT_STEP));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
   await signOut();
 
   // ── No phone: a recovery code, typed as from paper ──────────────────────
@@ -71,7 +71,7 @@ test("lab Manager: set up two-step sign-in, then sign in with a code and a recov
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("You have 9 recovery codes left.")).toBeVisible();
   await page.getByRole("button", { name: "Continue to Tavnit Labs" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
   await signOut();
 
   // A used recovery code doesn't work again.

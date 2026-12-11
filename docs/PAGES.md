@@ -13,6 +13,9 @@
 
 ## B. Lab app — authentication — 3
 6. Login (lab-branded)
+
+   Added by decision 055: **Lab landing page** (public, at the lab's address `/l/<lab>`; three templates; the Sign in button). Staff Home moved to `/l/<lab>/home`.
+
 7. Forgot password
 8. Set password (invite / reset)
 
@@ -46,7 +49,7 @@
 29. Test catalogue
 30. Test editor (parameters, units, ranges, critical limits)
 31. Organisms and antibiotics
-32. Branding and lab settings (decision 046)
+32. Branding and lab settings (decision 046); **Landing page editor** at `/settings/landing` (decision 055)
 33. Reports
 34. Audit log
 

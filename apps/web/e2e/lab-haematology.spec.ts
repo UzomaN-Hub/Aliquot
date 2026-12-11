@@ -22,7 +22,7 @@ async function priceTests(browser: Browser, project: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("6-digit code").fill(totp(SECRET));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
   for (const name of [/Full blood count/, /Haemoglobin genotype/]) {
     await page.getByRole("link", { name: "Catalogue", exact: true }).click();
     const copy = page.getByRole("button", { name: "Copy the default tests" });
@@ -44,7 +44,7 @@ async function signIn(browser: Browser, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
   return { context, page };
 }
 

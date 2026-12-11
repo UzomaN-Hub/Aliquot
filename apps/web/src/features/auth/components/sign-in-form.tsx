@@ -63,7 +63,7 @@ export function SignInForm({ lab, labName }: { lab: string; labName: string }) {
     const signedIn = useSessionStore.getState().session;
     // A tab still showing someone else's session reloads into this one (decision 030).
     if (signedIn) announce(`lab:${lab}`, { type: "signed-in", userId: signedIn.user.id });
-    router.replace(`/l/${lab}`);
+    router.replace(`/l/${lab}/home`);
   }
 
   function onVerified({ session, recoveryCodes, recoveryCodesLeft }: Verified) {
@@ -137,7 +137,7 @@ export function SignInForm({ lab, labName }: { lab: string; labName: string }) {
         <>
           <AuthTitle lead="Opening" accent={`${labName}…`} />
           <AuthLead>
-            <Link href={`/l/${lab}`} className="underline underline-offset-4">
+            <Link href={`/l/${lab}/home`} className="underline underline-offset-4">
               Go to {labName}
             </Link>
           </AuthLead>

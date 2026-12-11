@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
@@ -51,6 +52,23 @@ export function LabSettingsPage() {
         </p>
       </header>
       <Logo lab={lab} settings={settings.data} />
+      <section aria-labelledby="landing-heading" className="flex flex-col gap-2">
+        <h2 id="landing-heading" className="text-body-lg font-semibold">
+          Landing page
+        </h2>
+        <p className="text-body text-ink-secondary">
+          What anyone sees at your lab&apos;s address, with the Sign in button for staff: a picture,
+          a statement, about, mission and vision.
+        </p>
+        <div>
+          <Link
+            href={`/l/${lab}/settings/landing`}
+            className="text-body font-medium text-ink underline underline-offset-4"
+          >
+            Edit the landing page
+          </Link>
+        </div>
+      </section>
       <Details lab={lab} settings={settings.data} />
       <Signatories lab={lab} settings={settings.data} />
     </div>

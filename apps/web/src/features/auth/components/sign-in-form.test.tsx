@@ -81,7 +81,7 @@ describe("SignInForm", () => {
     render(<SignInForm lab="tavnit" labName="Tavnit Labs" />);
     await fill("ifeoma@tavnit-labs.example", "tavnit-dev-2026");
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/l/tavnit"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/l/tavnit/home"));
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("/api/v1/auth/sign-in");
     expect(JSON.parse(String(init?.body))).toEqual({
@@ -180,7 +180,7 @@ describe("SignInForm", () => {
 
     await userEvent.click(screen.getByLabelText("I've saved these codes somewhere safe"));
     await userEvent.click(proceed);
-    expect(replace).toHaveBeenCalledWith("/l/tavnit");
+    expect(replace).toHaveBeenCalledWith("/l/tavnit/home");
     expect(useSessionStore.getState().session?.user.fullName).toBe("Ifeoma Adeyemi");
   });
 
@@ -193,7 +193,7 @@ describe("SignInForm", () => {
 
     expect(await screen.findByText(/enter the 6-digit code for Tavnit Labs/)).toBeInTheDocument();
     await enterCode("123456", "Sign in");
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/l/tavnit"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/l/tavnit/home"));
   });
 
   it("a wrong code: says so, clears and focuses the field", async () => {
@@ -245,6 +245,6 @@ describe("SignInForm", () => {
     expect(JSON.parse(String(init?.body))).toMatchObject({ recovery_code: "ABCDEFGHJKMNPQRS" });
     expect(await screen.findByText(/You have 9 recovery codes left/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue to Tavnit Labs" }));
-    expect(replace).toHaveBeenCalledWith("/l/tavnit");
+    expect(replace).toHaveBeenCalledWith("/l/tavnit/home");
   });
 });

@@ -41,3 +41,25 @@ export const settingsFormSchema = z.object({
 });
 
 export type SettingsForm = z.infer<typeof settingsFormSchema>;
+
+// ── The lab's public landing page (decision 055) ─────────────────────────
+export const landingSchema = z.object({
+  slug: z.string(),
+  template: z.enum(["classic", "split", "simple"]),
+  statement: z.string().nullable(),
+  about: z.string().nullable(),
+  mission: z.string().nullable(),
+  vision: z.string().nullable(),
+  background_version: z.string().nullable(),
+});
+export type Landing = z.infer<typeof landingSchema>;
+
+/** The form: limits match the API (app/modules/tenants/schemas.py). */
+export const landingFormSchema = z.object({
+  template: z.enum(["classic", "split", "simple"]),
+  statement: z.string().trim().max(160, "Keep the statement to 160 characters."),
+  about: z.string().trim().max(1200, "Keep this to 1,200 characters."),
+  mission: z.string().trim().max(400, "Keep the mission to 400 characters."),
+  vision: z.string().trim().max(400, "Keep the vision to 400 characters."),
+});
+export type LandingForm = z.infer<typeof landingFormSchema>;

@@ -11,7 +11,7 @@
 | Role | Scope | Responsibilities |
 | --- | --- | --- |
 | Super-admin | Platform only (Uzoma) | Create, suspend, reactivate, close or reopen labs (closing archives; nothing is deleted, decision 034); set subdomain and initial branding; create each lab's first Manager; invite, deactivate and reset other super-admins (never themselves; decision 019). **No access to any lab's patients, samples or results.** Sees only tenant-level info (name, status, staff count, usage numbers) |
-| Manager | One lab | Staff accounts and roles, section assignment, test catalogue and prices, reference ranges, organisms/antibiotics, branding, lab settings, reports |
+| Manager | One lab | Staff accounts and roles, section assignment, test catalogue and prices, reference ranges, organisms/antibiotics, branding, lab settings, the lab's public landing page (decision 055), reports |
 | Chief Scientist | Assigned sections | Verify and release results, amend released results, acknowledge critical alerts, oversee the section's worklist |
 | Lab Scientist | Assigned sections | Receive or reject samples, enter results |
 | Front Desk | One lab | Register patients, create requests, print labels, mark samples collected |

@@ -135,6 +135,9 @@ ACTION_LABELS: Final[dict[str, str]] = {
     "lab.settings_updated": "Changed the lab's settings",
     "lab.logo_changed": "Changed the logo",
     "lab.logo_removed": "Removed the logo",
+    "lab.landing_updated": "Changed the lab's landing page",
+    "lab.background_changed": "Changed the landing page picture",
+    "lab.background_removed": "Removed the landing page picture",
 }
 
 
