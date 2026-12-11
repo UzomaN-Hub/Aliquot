@@ -116,7 +116,7 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
   // ── The lab's landing page (decision 055) ──────────────────────────────
   await page.getByRole("link", { name: "Edit the landing page" }).click();
   await expect(page.getByRole("heading", { name: "Landing page", level: 1 })).toBeVisible();
-  await page.getByLabel("Layout").selectOption("split");
+  await page.getByLabel("Layout", { exact: true }).selectOption("split");
   await page.getByLabel("Statement").fill("Accurate results, on time.");
   await page.getByRole("button", { name: "Save landing page" }).click();
   await expect(page.getByText(/Saved\. Your page shows it within 5 minutes/)).toBeVisible();
