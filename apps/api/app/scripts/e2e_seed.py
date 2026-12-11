@@ -100,6 +100,7 @@ def main() -> None:
                 "e2e-request-manager",
                 "e2e-haem-manager",
                 "e2e-micro-manager",
+                "e2e-statement-manager",
             ):
                 _seed_lab_manager(
                     connection,

@@ -58,6 +58,12 @@
 2. Taps "Acknowledge" → confirmation; escalation stops.
 3. No login, no other patient data visible.
 
+## 8b. Lab statement (Manager; decision 060)
+1. Lab statements → choose the period (up to a year), sections, and Summary or Detailed (every sample with its patient) → enter the authenticator code.
+2. The worker makes it; the list shows "Being made…" until it's ready.
+3. Read it on screen: a watermark shows the reader's name and the time. Every opening is audited.
+4. Download as PDF only with the code again and a written reason, both audited. Never emailed.
+
 ## 9. Daily report (automatic, n8n)
 07:00 each day → Manager and Chief Scientists receive yesterday's numbers: received, released, rejected (reasons), criticals and acknowledgement times, turnaround breaches.
 

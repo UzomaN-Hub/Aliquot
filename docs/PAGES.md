@@ -50,7 +50,7 @@
 30. Test editor (parameters, units, ranges, critical limits)
 31. Organisms and antibiotics (`/catalogue/microbiology`; the lab's lists and panels, decision 056)
 32. Branding and lab settings (decision 046); **Landing page editor** at `/settings/landing` (decision 055)
-33. Reports
+33. Reports: **lab statements** at `/statements` (period, sections, summary or detailed; authenticator code to make and to download; read on screen with a watermark; decision 060)
 34. Audit log
 
 ## G. Public (no login) — 3
