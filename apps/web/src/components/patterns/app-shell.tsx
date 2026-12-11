@@ -59,12 +59,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (!session) return null; // the SessionGate above guarantees a session
 
   const base = `/l/${session.lab.slug}`;
+  // The lab's address is its public page (decision 055); staff Home is /home.
+  const home = `${base}/home`;
   // Chief Scientists and the Manager receive critical alerts (FLOWS §6).
   const alertRoles = session.user.roles.some(
     (role) => role === "manager" || role === "chief_scientist",
   );
   const destinations: MenuDestination[] = [
-    { href: base, label: "Home", description: "Today at a glance" },
+    { href: home, label: "Home", description: "Today at a glance" },
     { href: `${base}/patients`, label: "Patients", description: "Find or register a patient" },
     ...(session.user.roles.some((role) => role === "lab_scientist" || role === "chief_scientist")
       ? [
@@ -125,14 +127,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-h-dvh">
         <div className="print:hidden">
           <TopBar
-            home={base}
+            home={home}
             wordmark={
               <span className="font-serif text-figure tracking-headline">{session.lab.name}</span>
             }
             items={destinations.map((item) => ({
               href: item.href,
               label: item.label,
-              exact: item.href === base, // Staff stays lit on a staff member's page too
+              exact: item.href === home, // Staff stays lit on a staff member's page too
             }))}
             right={
               <>

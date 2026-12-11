@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.core.enums import LabStatus
@@ -45,3 +47,39 @@ class LabSettingsUpdate(BaseModel):
     signatories: list[Signatory] | None = Field(default=None, max_length=3)
     link_expiry_hours: int | None = Field(default=None, ge=1, le=168)
     escalation_minutes: int | None = Field(default=None, ge=5, le=120)
+
+
+# ── The lab's public landing page (decision 055) ─────────────────────────
+LandingTemplate = Literal["classic", "split", "simple"]
+
+
+class LandingContent(BaseModel):
+    """What the Manager writes. Plain text only: shown as text, never as HTML."""
+
+    template: LandingTemplate = "classic"
+    statement: str | None = Field(
+        default=None, max_length=160, description="One line under the lab's name."
+    )
+    about: str | None = Field(default=None, max_length=1200)
+    mission: str | None = Field(default=None, max_length=400)
+    vision: str | None = Field(default=None, max_length=400)
+
+
+class LandingOut(LandingContent):
+    """The Manager's view in Settings."""
+
+    slug: str
+    background_version: str | None = Field(description="Changes when the image changes.")
+
+
+class PublicLanding(LandingContent):
+    """Anyone may see this: the lab's public page, before sign-in."""
+
+    name: str
+    slug: str
+    status: LabStatus
+    logo_version: str | None
+    background_version: str | None
+    address: str | None
+    phone: str | None
+    email: str | None

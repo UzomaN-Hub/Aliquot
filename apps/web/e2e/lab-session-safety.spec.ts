@@ -12,7 +12,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email").fill(DESK.email);
   await page.getByLabel("Password", { exact: true }).fill(DESK.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
   // The lab is on screen (and answers other tabs, decision 051): what a person waits for.
   await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
 }

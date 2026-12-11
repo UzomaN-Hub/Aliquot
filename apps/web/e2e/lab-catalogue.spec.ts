@@ -23,7 +23,7 @@ test("Manager sets up the catalogue: defaults, a price, a children's range", asy
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("6-digit code").fill(totp(SECRET));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
 
   // ── The catalogue: copy the defaults in if this lab has none yet ────────
   await page.getByRole("link", { name: "Catalogue", exact: true }).click();
@@ -88,7 +88,7 @@ test("Manager adds the lab's own Haematology test, then a choice field", async (
   // A code from the next 30-second step: the first test in this file used this one.
   await page.getByLabel("6-digit code").fill(totp(SECRET, Date.now() + 30_000));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
 
   await page.getByRole("link", { name: "Catalogue", exact: true }).click();
   await page.getByRole("link", { name: "Add a test" }).click();

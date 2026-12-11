@@ -51,7 +51,7 @@ export function StaffList() {
       <div className="flex flex-col items-start gap-3">
         <h1 className="text-title font-medium">Only a lab Manager can manage staff.</h1>
         <Button variant="link" asChild>
-          <Link href={`/l/${lab}`}>Back to home</Link>
+          <Link href={`/l/${lab}/home`}>Back to home</Link>
         </Button>
       </div>
     );

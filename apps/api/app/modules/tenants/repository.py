@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select, text
@@ -76,3 +77,42 @@ async def add_lab(session: AsyncSession, lab: Lab, sections: list[Section]) -> L
     session.add_all(LabSection(lab_id=lab.id, section=section) for section in sections)
     await session.flush()
     return lab
+
+
+@dataclass(frozen=True)
+class PublicLandingRow:
+    """What a lab shows on its public page (decision 055)."""
+
+    name: str
+    slug: str
+    status: LabStatus
+    logo_key: str | None
+    address: str | None
+    phone: str | None
+    email: str | None
+    landing: dict[str, Any]
+
+
+async def get_public_landing(session: AsyncSession, slug: str) -> PublicLandingRow | None:
+    # Through the SECURITY DEFINER function, like the sign-in page's branding (0026).
+    row = (
+        await session.execute(
+            text(
+                "SELECT name, slug, status, logo_key, address, phone, email, landing "
+                "FROM public_lab_landing(:slug)"
+            ),
+            {"slug": slug},
+        )
+    ).first()
+    if row is None:
+        return None
+    return PublicLandingRow(
+        name=row.name,
+        slug=row.slug,
+        status=LabStatus(row.status),
+        logo_key=row.logo_key,
+        address=row.address,
+        phone=row.phone,
+        email=row.email,
+        landing=dict(row.landing or {}),
+    )

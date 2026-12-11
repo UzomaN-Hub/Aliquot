@@ -2,8 +2,18 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getSettings, removeLogo, updateSettings, uploadLogo, type SettingsPatch } from "./api";
-import type { LabSettings } from "./schemas";
+import {
+  getLanding,
+  getSettings,
+  removeBackground,
+  removeLogo,
+  updateLanding,
+  updateSettings,
+  uploadBackground,
+  uploadLogo,
+  type SettingsPatch,
+} from "./api";
+import type { LabSettings, Landing, LandingForm } from "./schemas";
 
 export const settingsKeys = { all: (lab: string) => ["lab", lab, "settings"] as const };
 
@@ -31,3 +41,31 @@ export const useUploadLogo = (lab: string) =>
 
 export const useRemoveLogo = (lab: string) =>
   useSettingsMutation<void>(lab, () => removeLogo(lab, crypto.randomUUID()));
+
+// ── The landing page (decision 055) ──────────────────────────────────────
+export const landingKeys = { all: (lab: string) => ["lab", lab, "landing"] as const };
+
+export function useLanding(lab: string) {
+  return useQuery({
+    queryKey: landingKeys.all(lab),
+    queryFn: () => getLanding(lab),
+    staleTime: 60_000,
+  });
+}
+
+function useLandingMutation<V>(lab: string, run: (value: V) => Promise<Landing>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSuccess: (landing) => queryClient.setQueryData(landingKeys.all(lab), landing),
+  });
+}
+
+export const useUpdateLanding = (lab: string) =>
+  useLandingMutation<LandingForm>(lab, (body) => updateLanding(lab, body, crypto.randomUUID()));
+
+export const useUploadBackground = (lab: string) =>
+  useLandingMutation<File>(lab, (file) => uploadBackground(lab, file, crypto.randomUUID()));
+
+export const useRemoveBackground = (lab: string) =>
+  useLandingMutation<void>(lab, () => removeBackground(lab, crypto.randomUUID()));

@@ -28,7 +28,7 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("6-digit code").fill(totp(SECRET));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
 
   // ── Staff: invite a Lab Scientist in Chemical Pathology ─────────────────
   await page.getByRole("link", { name: "Staff", exact: true }).click();
@@ -112,4 +112,21 @@ test("Manager invites a scientist, then deactivates them: out at once", async ({
   await timing.fill("15");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText(/Saved\. New reports and alerts use these/)).toBeVisible();
+
+  // ── The lab's landing page (decision 055) ──────────────────────────────
+  await page.getByRole("link", { name: "Edit the landing page" }).click();
+  await expect(page.getByRole("heading", { name: "Landing page", level: 1 })).toBeVisible();
+  await page.getByLabel("Layout").selectOption("split");
+  await page.getByLabel("Statement").fill("Accurate results, on time.");
+  await page.getByRole("button", { name: "Save landing page" }).click();
+  await expect(page.getByText(/Saved\. Your page shows it within 5 minutes/)).toBeVisible();
+
+  // Anyone at the lab's address sees its page, and staff go on to sign in.
+  const outside = await browser.newContext();
+  const visitor = await outside.newPage();
+  await visitor.goto("/l/tavnit");
+  await expect(visitor.getByRole("heading", { level: 1, name: "Tavnit Labs" })).toBeVisible();
+  await visitor.getByRole("link", { name: "Sign in" }).click();
+  await expect(visitor).toHaveURL(/\/l\/tavnit\/sign-in$/);
+  await outside.close();
 });

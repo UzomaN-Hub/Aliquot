@@ -16,7 +16,17 @@ from zoneinfo import ZoneInfo
 
 # Never shown: internal references and storage details.
 HIDDEN: Final = frozenset(
-    {"barcode", "sha256", "logo_key", "bytes", "link_id", "alert_id", "report_id", "versions"}
+    {
+        "barcode",
+        "sha256",
+        "logo_key",
+        "background_key",
+        "bytes",
+        "link_id",
+        "alert_id",
+        "report_id",
+        "versions",
+    }
 )
 
 FIELD_LABELS: Final[dict[str, str]] = {
@@ -72,6 +82,12 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "escalation_minutes": "Critical alert moves on after (minutes)",
     "link_expiry_hours": "Patient links last (hours)",
     "signatories": "Report signatories",
+    # the landing page (decision 055)
+    "template": "Layout",
+    "statement": "Statement",
+    "about": "About the lab",
+    "mission": "Mission",
+    "vision": "Vision",
     # alerts, links, reports, sign-in
     "level": "Level",
     "how": "How it was handled",
@@ -126,6 +142,7 @@ VALUE_LABELS: Final[dict[str, dict[str, str]]] = {
     "sex": {"M": "Male", "F": "Female", "male": "Male", "female": "Female", "any": "Any"},
     "type": {"numeric": "Number", "text": "Text", "choice": "Choice from a list"},
     "kind": {"preliminary": "Preliminary", "final": "Final", "amended": "Amended"},
+    "template": {"classic": "Classic", "split": "Split", "simple": "Simple"},
     "level": {
         "1": "1, the requesting doctor",
         "2": "2, the section's Chief Scientists",
@@ -390,4 +407,6 @@ _SPECIAL: Final[dict[str, Describer]] = {
     "patient.registered": _registered,
     "lab.logo_changed": _logo,
     "lab.logo_removed": _logo,
+    "lab.background_changed": _logo,
+    "lab.background_removed": _logo,
 }

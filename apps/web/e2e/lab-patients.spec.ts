@@ -20,7 +20,7 @@ test("Front desk registers a patient, finds them with a typo, avoids a duplicate
   await page.getByLabel("Email").fill(DESK.email);
   await page.getByLabel("Password", { exact: true }).fill(DESK.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
 
   // ── Register ────────────────────────────────────────────────────────────
   await page.getByRole("link", { name: "Patients", exact: true }).click();

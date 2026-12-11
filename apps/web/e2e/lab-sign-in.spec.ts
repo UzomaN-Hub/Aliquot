@@ -31,7 +31,7 @@ test("signs in, stays signed in after a reload, signs out", async ({ page }) => 
   await page.getByRole("button", { name: "Sign in" }).click();
 
   const greeting = page.getByRole("heading", { level: 1 });
-  await expect(page).toHaveURL(/\/l\/tavnit$/);
+  await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
   await expect(greeting).toContainText("Chidinma");
 
   // The access token lives only in memory; the refresh cookie brings it back.
@@ -42,7 +42,7 @@ test("signs in, stays signed in after a reload, signs out", async ({ page }) => 
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/l\/tavnit\/sign-in$/);
 
-  await page.goto("/l/tavnit");
+  await page.goto("/l/tavnit/home");
   await expect(page).toHaveURL(/\/l\/tavnit\/sign-in$/);
 });
 
