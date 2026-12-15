@@ -1,0 +1,141 @@
+# Load tests with k6 (TESTING.md §9, decision 065). By hand only (Actions → Load tests
+# → Run workflow): each profile takes 20 minutes to over 4 hours, which TESTING.md runs
+# before each release, not on every PR. Everything happens on GitHub's runner: the
+# million-sample database, the API (one process, as on Render) and k6 itself.
+name: Load tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "load (200 staff, 30 min) · stress (up to 2,000) · spike (50 → 2,000 → 50) · soak (4 h) · login-storm (10,000 sign-ins in 60 s) · smoke (5 staff, 1 min: checks the scripts)"
+        type: choice
+        options: [load, stress, spike, soak, login-storm, smoke]
+        default: load
+      duration:
+        description: "How long to hold the load (load/soak only), e.g. 30m or 4h. Empty = the profile's default."
+        type: string
+        default: ""
+      samples:
+        description: "Samples to seed across 20 labs"
+        type: string
+        default: "1000000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-tests
+  cancel-in-progress: false
+
+jobs:
+  k6:
+    name: k6 · ${{ inputs.profile }}
+    runs-on: ubuntu-24.04
+    # GitHub's limit is 6 hours; a soak test (4 h) plus seeding fits.
+    timeout-minutes: 330
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: aliquot
+          POSTGRES_PASSWORD: aliquot_dev
+          POSTGRES_DB: aliquot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aliquot -d aliquot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      # Sign-in rate limits live in Redis, as in production (decision 026).
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # `local`, not `test`: under `test` every request opens a new database connection
+      # (pytest needs that), which would make the API look far slower than production.
+      ENVIRONMENT: local
+      PLATFORM_NAME: Aliquot
+      PLATFORM_DOMAIN: localhost
+      TENANT_MODE: path
+      DATABASE_URL: postgresql+psycopg://aliquot_app:aliquot_app_dev@127.0.0.1:5432/aliquot
+      PLATFORM_DATABASE_URL: postgresql+psycopg://aliquot_platform:aliquot_platform_dev@127.0.0.1:5432/aliquot
+      MIGRATION_DATABASE_URL: postgresql+psycopg://aliquot:aliquot_dev@127.0.0.1:5432/aliquot
+      PUBLIC_WEB_URL: http://localhost:3000
+      REDIS_URL: redis://127.0.0.1:6379/0
+      TOTP_ENCRYPTION_KEY: mb6PcIuROO_Su8c0V4l5kFex_g3-6AhGVXsnVWUOIMM= # CI-only, protects nothing
+      JWT_SECRET: ci-only-secret-that-is-at-least-32-characters
+      # Inputs go through the environment, never pasted into a command (no injection).
+      PROFILE: ${{ inputs.profile }}
+      DURATION: ${{ inputs.duration }}
+      SAMPLES: ${{ inputs.samples }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv (with download cache)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-python: true
+
+      - name: Install Python 3.13 and dependencies from uv.lock
+        run: uv sync --locked
+
+      - name: Seed the dataset
+        run: uv run python -m app.scripts.perf_seed --samples "$SAMPLES"
+
+      # Stress and spike reach 2,000 virtual users: each needs its own session.
+      - name: Staff and their sessions
+        run: |
+          copies=1
+          case "$PROFILE" in stress|spike) copies=10 ;; esac
+          uv run python -m app.scripts.load_sessions "$RUNNER_TEMP/sessions.json" --copies "$copies"
+
+      - name: Start the API (one process, as on Render)
+        run: |
+          nohup uv run fastapi run --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8000/health > /dev/null && exit 0
+            sleep 1
+          done
+          tail -n 50 "$RUNNER_TEMP/api.log"; exit 1
+
+      - name: Install k6
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+        with:
+          k6-version: "2.4.0"
+
+      - name: Run k6
+        run: |
+          if [ "$PROFILE" = "login-storm" ]; then
+            k6 run -e SESSIONS="$RUNNER_TEMP/sessions.json" -e SUMMARY="$RUNNER_TEMP/k6.md" \
+              -e COUNTS="$RUNNER_TEMP/counts.json" load/login_storm.js
+          else
+            k6 run -e SESSIONS="$RUNNER_TEMP/sessions.json" -e SUMMARY="$RUNNER_TEMP/k6.md" \
+              -e PROFILE="$PROFILE" -e DURATION="$DURATION" load/day.js
+          fi
+
+      - name: No partial sessions after the storm
+        if: inputs.profile == 'login-storm'
+        run: uv run python -m app.scripts.load_storm_check "$RUNNER_TEMP/counts.json"
+
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/k6.md" ]; then cat "$RUNNER_TEMP/k6.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          # Server errors, if any, for diagnosis (fictional data only).
+          grep -E " 5[0-9][0-9] |Traceback|ERROR" "$RUNNER_TEMP/api.log" | tail -n 30 || true
