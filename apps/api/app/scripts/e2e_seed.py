@@ -234,6 +234,8 @@ def _seed_lab_manager(
         ("recovery_codes", "used_at IS NULL AND revoked_at IS NULL"),
     ):
         connection.execute(
+            # Table and condition come from the fixed tuple above, never from input.
+            # nosemgrep
             text(
                 f"UPDATE {table} SET revoked_at = now() WHERE {still_live} "  # noqa: S608  # fixed names
                 "AND user_id = (SELECT u.id FROM users u JOIN labs l ON l.id = u.lab_id "

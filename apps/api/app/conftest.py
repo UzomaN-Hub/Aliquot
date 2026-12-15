@@ -65,7 +65,10 @@ _TABLES = (
 def _database() -> Iterator[None]:
     admin = create_engine(_ADMIN_URL, isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
+        # Database names can't be bind parameters; _TEST_DB is a fixed constant.
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         connection.execute(text(f'DROP DATABASE IF EXISTS "{_TEST_DB}" WITH (FORCE)'))
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         connection.execute(text(f'CREATE DATABASE "{_TEST_DB}"'))
     admin.dispose()
 

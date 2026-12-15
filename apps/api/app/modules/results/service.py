@@ -191,6 +191,8 @@ async def _extras(
     current: dict[UUID, Result],
 ) -> _Extras:
     """What the review adds: earlier released values, and who did what."""
+    # `requests` is our lab-requests module, not the HTTP library: no web call here.
+    # nosemgrep
     request_ids = await requests.request_ids_for_patient(session, request.patient_id)
     earlier = [
         sid
