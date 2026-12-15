@@ -61,8 +61,10 @@ def _environment() -> Environment:
     return env
 
 
-def render_html(context: dict[str, Any]) -> str:
-    return _environment().get_template("report.html").render(**context)
+def render_html(context: dict[str, Any], template: str = "report.html") -> str:
+    """report.html for Chemical Pathology and Haematology, micro_report.html for
+    Microbiology (decision 059); both extend _base.html."""
+    return _environment().get_template(template).render(**context)
 
 
 class PdfEngineMissing(RuntimeError):

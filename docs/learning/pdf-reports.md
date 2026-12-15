@@ -20,6 +20,9 @@ We write the report as an ordinary web page (HTML and CSS), then a library lays 
 
 **Why not a headless browser?** Chrome can print PDFs too, but it adds a ~300 MB browser to the server and uses far more memory per PDF.
 
+### Template inheritance (decision 059)
+Two kinds of report share most of the page. Jinja's `{% extends %}` lets `report.html` (chemistry, haematology) and `micro_report.html` (microbiology) both start from `_base.html`, which holds the letterhead, patient and sample facts, the preliminary/amended notices and the signatories. Each child fills only `{% block results %}` and `{% block sign %}` (and extra CSS in `{% block extra_style %}`). Change the letterhead once; both reports follow.
+
 ## 2. The Linux libraries catch
 WeasyPrint uses **Pango**, a text-layout library from the Linux world. Linux servers and CI install it with one `apt-get` line (see the Dockerfile and `ci.yml`). Windows doesn't have it, and installing it means about 400 MB of extra software. So:
 - `pdf.py` imports WeasyPrint only when actually making a PDF, and the rest of the app runs fine on Windows;

@@ -91,6 +91,12 @@ class MicroReport(Base):
     current_version: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Decision 059: the latest preliminary report, and the final verification.
+    preliminary_at: Mapped[datetime | None]
+    preliminary_by: Mapped[UUID | None]
+    verified_at: Mapped[datetime | None]
+    verified_by: Mapped[UUID | None]
+    released_at: Mapped[datetime | None]
 
 
 class MicroVersion(Base):

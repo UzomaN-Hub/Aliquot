@@ -17,6 +17,7 @@ from app.modules.outbox.service import Event, Handler
 HANDLERS: Mapping[str, tuple[Handler, ...]] = {
     "results.released": (delivery.make_report,),
     "results.amended": (delivery.make_report,),
+    "micro.preliminary": (delivery.make_report,),
     # WhatsApp/SMS to the doctor, Chief Scientists and Manager join in Stage 10.
     "alerts.raised": (),
     "alerts.escalated": (),

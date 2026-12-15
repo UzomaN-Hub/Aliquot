@@ -38,6 +38,8 @@ log = logging.getLogger(__name__)
 QUEUES: Final[dict[str, str]] = {
     "results.released": jobs.DEFAULT,
     "results.amended": jobs.DEFAULT,
+    # A microbiology preliminary report while the culture grows (decision 059).
+    "micro.preliminary": jobs.DEFAULT,
     # Critical alerts: never queued behind PDFs (decision 045).
     "alerts.raised": jobs.CRITICAL,
     "alerts.escalated": jobs.CRITICAL,

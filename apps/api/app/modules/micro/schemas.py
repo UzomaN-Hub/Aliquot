@@ -164,11 +164,22 @@ class SaveWork(BaseModel):
     )
 
 
+class AmendWork(SaveWork):
+    """A correction after the final report, with the reason (decision 059)."""
+
+    reason: str = Field(min_length=3, max_length=500, description="Printed on the report.")
+
+
+class SendBack(BaseModel):
+    note: str = Field(min_length=3, max_length=500, description="What to check or redo.")
+
+
 class VersionOut(BaseModel):
     version: int
     stage: str
     entered_by: str
     entered_at: datetime
+    reason: str | None = Field(default=None, description="Why, for an amendment.")
 
 
 class MicroTestOut(BaseModel):
@@ -180,6 +191,10 @@ class MicroTestOut(BaseModel):
     version: int = Field(description="0: nothing saved yet")
     work: MicroWork
     history: list[VersionOut] = Field(description="Newest first.")
+    preliminary_at: datetime | None = None
+    preliminary_by: str | None = None
+    verified_by: str | None = None
+    released_at: datetime | None = None
 
 
 class MicroSheet(BaseModel):

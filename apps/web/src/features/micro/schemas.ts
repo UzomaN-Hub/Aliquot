@@ -142,8 +142,14 @@ export const microSheetSchema = z.object({
           stage: z.string(),
           entered_by: z.string(),
           entered_at: z.string(),
+          reason: z.string().nullable().default(null),
         }),
       ),
+      // Decision 059: who sent the reports out, and when.
+      preliminary_at: z.string().nullable().default(null),
+      preliminary_by: z.string().nullable().default(null),
+      verified_by: z.string().nullable().default(null),
+      released_at: z.string().nullable().default(null),
     }),
   ),
 });
