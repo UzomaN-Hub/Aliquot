@@ -432,7 +432,32 @@ async def create_patient_link(
     # The token rides in the fragment (after #): browsers never send it to any server,
     # so it stays out of access logs and link previews (decision 043).
     url = f"{get_settings().public_web_url}/r#{token}"
-    return PatientLinkOut(url=url, expires_at=row.expires_at)
+    return PatientLinkOut(
+        url=url,
+        expires_at=row.expires_at,
+        phone=patient.phone,
+        message=link_message(
+            first_name=patient.other_names.split()[0] if patient.other_names else "",
+            lab_name=lab.name,
+            url=url,
+            expires_at=row.expires_at,
+            zone=lab.timezone,
+        ),
+    )
+
+
+def link_message(
+    *, first_name: str, lab_name: str, url: str, expires_at: datetime, zone: ZoneInfo
+) -> str:
+    """What Front Desk sends from the lab's own WhatsApp (decision 061). No result in it:
+    only the link, which asks for the last 4 digits of the patient's phone."""
+    until = expires_at.astimezone(zone)
+    hello = f"Hello {first_name}," if first_name else "Hello,"
+    return (
+        f"{hello} your results from {lab_name} are ready. Open this link and enter the last "
+        f"4 digits of your phone number to see them: {url} "
+        f"The link works until {until.day} {until:%b %Y, %H:%M}."
+    )
 
 
 def _link_not_found() -> AppError:

@@ -76,14 +76,14 @@
 | WhatsApp Cloud API | Critical alerts, result links (Meta test number during build) |
 | Termii | SMS fallback |
 | Resend | Transactional email (reports, password resets) |
-| n8n (self-hosted on Render) | Daily reports, Google Sheets sync, integrations; stores its data in Supabase Postgres |
+| ~~n8n~~ | Dropped (decision 061): lab statements cover reporting; the worker's Beat runs any scheduled job |
 
 ## 6. Deployment & infrastructure
 
 | Tool | Role |
 | --- | --- |
 | Docker + Docker Compose | Identical local and production environments |
-| Render | FastAPI API, Celery worker (+Beat), Redis, n8n — all always-on paid instances |
+| Render | FastAPI API, Celery worker (+Beat), Redis — all always-on paid instances |
 | Vercel | Next.js frontend; wildcard subdomain for tenants |
 | Custom domain | Platform domain with wildcard DNS |
 

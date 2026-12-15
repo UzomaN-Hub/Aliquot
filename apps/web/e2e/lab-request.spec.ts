@@ -231,6 +231,11 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.getByRole("button", { name: "Make the link" }).click();
   const linkText = await page.getByLabel("Patient result link").textContent();
   expect(linkText).toContain("/r#");
+  // Decision 061: sent from the lab's own WhatsApp, the message ready.
+  await expect(page.getByRole("link", { name: "Send by WhatsApp" })).toHaveAttribute(
+    "href",
+    /^https:\/\/wa\.me\/\d+\?text=Hello/,
+  );
   await page.keyboard.press("Escape");
 
   // ── Front Desk's Home lists it (PAGES 9, decision 053) ───────────────────

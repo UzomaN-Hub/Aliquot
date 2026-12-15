@@ -38,7 +38,7 @@
 | Results | Entry per section, flagging, calculated values |
 | Verification | Chief Scientist verifies and releases; versioned amendments; microbiology preliminary reports |
 | Delivery | Branded PDF slip, secure expiring patient link via WhatsApp |
-| Automation | Critical value escalation (WhatsApp → SMS → Chief Scientist → Manager), TAT warnings, daily n8n report |
+| Automation | Critical value escalation inside the app (Chief Scientist → Manager), one-tap call or WhatsApp to the doctor from the lab's own phone (decision 061), TAT warnings. Automatic WhatsApp/SMS later; no daily n8n report |
 | Compliance | Full audit log, tenant isolation (API scoping + Postgres RLS) |
 
 ## Not in v1

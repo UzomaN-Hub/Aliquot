@@ -27,6 +27,12 @@ class PatientLinkOut(BaseModel):
 
     url: str
     expires_at: datetime
+    phone: str | None = Field(
+        default=None, description="The patient's number with country code, for WhatsApp."
+    )
+    message: str = Field(
+        default="", description="Ready to send from the lab's own WhatsApp (decision 061)."
+    )
 
 
 class LinkIn(BaseModel):
