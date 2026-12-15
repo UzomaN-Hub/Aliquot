@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 import { serverConfig } from "./src/lib/config";
+import { securityHeaders } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -20,6 +21,14 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
+  // Every page (decision 062). The patient result page sends no referrer at all.
+  async headers() {
+    const development = process.env.NODE_ENV === "development";
+    return [
+      { source: "/:path*", headers: securityHeaders(serverConfig.API_URL, development) },
+      { source: "/r", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
+  },
   // Same-origin proxy (decision 003): the browser calls /api/v1/* here,
   // Next.js forwards it to the FastAPI service's /v1/*.
   async rewrites() {

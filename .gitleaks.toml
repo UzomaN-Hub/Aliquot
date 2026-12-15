@@ -1,0 +1,22 @@
+# gitleaks settings (decision 062). The default rules, plus an allowlist of EXACT
+# fictional, test-only values: each one named here, never a whole file or folder, so a
+# real secret added to the same files would still be caught.
+#
+# - mb6PcIuROO_…: the authenticator-secret encryption key used only in CI and tests
+#   (ci.yml, conftest.py: "protects nothing real"); staging and production have their own.
+# - JBSWY3DP…, KRUGS4ZA…, MFRGGZDF…: authenticator secrets of the invented e2e users
+#   (e2e_seed.py and the e2e specs), so browser tests can type 2FA codes.
+# - test-secret-that-is-long-enough-…: the JWT key the unit tests sign with.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fictional, test-only values (each listed exactly)"
+regexTarget = "secret"
+regexes = [
+  '''^mb6PcIuROO_Su8c0V4l5kFex_g3-6AhGVXsnVWUOIMM=$''',
+  '''^JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP$''',
+  '''^KRUGS4ZANFZSAYJAORSXG5BAONSWG4TF$''',
+  '''^MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U$''',
+  '''^test-secret-that-is-long-enough-0123456789$''',
+]

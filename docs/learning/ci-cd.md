@@ -91,3 +91,11 @@ Redis service container (with the worker), the 150 KB bundle budget, E2E, securi
 - `.github/workflows/ci.yml`
 - Ruleset `protect-main` → "Require status checks to pass" → `CI passed`.
 - Decision 005: job-level path filters + one gate check.
+
+## The security workflow (`security.yml`, decision 062)
+- **Triggers:** every PR and push to main like `ci.yml`, plus `schedule: cron "30 2 * * *"`, a nightly run. Vulnerabilities are announced every day, so a dependency that was safe yesterday can be flagged tonight with no change on our side.
+- **`secrets` (gitleaks):** `fetch-depth: 0` checks out the whole history, because a secret committed and later deleted is still in the history for anyone to read. The binary is downloaded with its checksums file, and `sha256sum --check` refuses it if a single byte differs.
+- **`dependencies`:** `uv export … --require-hashes` lists exactly what the API ships (no dev tools), with the hashes from `uv.lock`, and pip-audit checks each against public vulnerability databases. `pnpm audit --prod --audit-level high` does the same for the web's shipped packages.
+- **`codeql`:** GitHub's code scanner reads the code as data flows ("does user input reach a SQL query or HTML unescaped?"). `security-events: write` lets it publish findings in the repository's **Security** tab. It's the only job given that permission.
+- **`semgrep`:** pattern rules from OWASP and the language communities. `--severity ERROR --error` fails the job only on serious findings; tests and e2e files are excluded because they hold deliberate bad inputs.
+- **Dependabot** (`.github/dependabot.yml`): not a workflow but a GitHub service. Weekly, it opens a PR per outdated package or action; CI runs on each, and we merge the green ones.

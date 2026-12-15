@@ -1,0 +1,111 @@
+# Security checks (TESTING.md §11, decision 062): leaked secrets, known-vulnerable
+# dependencies, and risky code patterns. On every PR, every push to main, and nightly
+# (new vulnerabilities are published every day, even when our code doesn't change).
+name: Security
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 2 * * *" # 02:30 UTC nightly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: a secret removed later is still leaked
+          persist-credentials: false
+      - name: Install gitleaks (checksum verified)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$file" "$base/$file"
+          curl -fsSL -o checksums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " $file\$" checksums.txt | sha256sum --check --strict
+          tar -xzf "$file" gitleaks
+      - name: Scan every commit
+        # --verbose lists each finding (rule, file, line, commit); --redact hides the value.
+        run: ./gitleaks git --redact --verbose --no-banner --exit-code 1 .
+
+  dependencies:
+    name: Dependencies (pip-audit, pnpm audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+      - name: Python packages the API ships with
+        working-directory: apps/api
+        run: |
+          uv export --locked --no-dev --format requirements-txt -o /tmp/requirements.txt
+          uvx pip-audit==2.9.0 -r /tmp/requirements.txt --require-hashes --disable-pip --strict
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
+      - name: Web packages the app ships with (high and critical)
+        working-directory: apps/web
+        run: pnpm audit --prod --audit-level high
+
+  codeql:
+    name: Code scanning (CodeQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # findings appear under the repository's Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-extended
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  semgrep:
+    name: Code patterns (Semgrep, OWASP rules)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+      - name: Scan (fails on findings rated ERROR)
+        run: >
+          uvx --with "setuptools<81" semgrep==1.131.0 scan --metrics=off --error --severity ERROR
+          --config p/owasp-top-ten --config p/python --config p/typescript --config p/react
+          --exclude "**/tests/**" --exclude "**/*.test.ts*" --exclude "apps/web/e2e/**"
+          apps

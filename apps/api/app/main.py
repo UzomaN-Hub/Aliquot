@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.observability import init_sentry
+from app.core.security_headers import SecurityHeaders
 from app.modules.alerts.router import router as alerts_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
@@ -31,6 +32,8 @@ def create_app() -> FastAPI:
     init_sentry("api")  # off without SENTRY_DSN (decision 063)
     app = FastAPI(title=f"{settings.platform_name} API", version="0.1.0")
     install_error_handlers(app)
+    # Every response (decision 062); HSTS only where the API is served over HTTPS.
+    app.add_middleware(SecurityHeaders, https=settings.environment in ("staging", "production"))
     app.include_router(health_router)
     app.include_router(tenants_router)
     app.include_router(lab_settings_router)
