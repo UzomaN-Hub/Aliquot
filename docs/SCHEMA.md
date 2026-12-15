@@ -77,6 +77,9 @@ tenants ─ staff/auth ─ catalogue ─ patients ─ requests ─ samples ─ r
 ## 8. Verification
 - **verifications** — id, lab_id, sample_id, test_run_id or micro_report_id, kind (`preliminary`/`final`/`amendment`), verified_by, verified_at, comment, reason
 
+## 8b. Lab statements
+- **statements** — id, lab_id, kind (`summary`/`detailed`), period_from, period_to *(at most a year)*, sections (lab_section[]), status (`pending`/`ready`/`failed`), data *(jsonb: counts per section; detailed adds one line per sample)*, pdf_key, pdf_sha256, requested_by, requested_at, ready_at *(decision 060; only the worker's columns can be updated)*
+
 ## 9. Alerts
 - **critical_alerts** — id, lab_id, sample_id, result_id *(unique: one alert per result version)*, section, parameter_code, doctor_id, status (`open`/`acknowledged`/`withdrawn`), level (1 doctor, 2 chief scientist, 3 manager), raised_at, next_escalation_at, acknowledged_at, acknowledged_by, acknowledged_how, closed_at. Escalation sweep reads due alerts only through `critical_alerts_due` (decision 045)
 - **alert_deliveries** — lab_id, alert_id, level, channel (`whatsapp`/`sms`/`in_app`), recipient, status, provider_message_id, sent_at, error

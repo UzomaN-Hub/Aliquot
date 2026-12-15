@@ -804,3 +804,39 @@ async def cancel_ways_in(session: AsyncSession, user_id: UUID) -> None:
     now = datetime.now(UTC)
     await repository.expire_open_tokens(session, user_id, now)
     await repository.revoke_recovery_codes(session, user_id, now)
+
+
+# ── Step-up: the code again before a sensitive action (decision 060) ─────
+async def confirm_code(
+    session: AsyncSession, claims: AccessClaims, code: str, client: ClientInfo
+) -> AppError | None:
+    """The signed-in person's own authenticator code, asked again before something
+    sensitive (generating or downloading a lab statement). Same rules as sign-in: a
+    code works once, and five wrong ones lock code entry for 15 minutes.
+
+    Returns the error to raise, or None. The caller lets its transaction commit before
+    raising, so a wrong try is counted even though the request fails."""
+    now = datetime.now(UTC)
+    state = await staff.lock_two_step(session, claims.user_id)
+    if state is None or not state.is_active:
+        return AppError(403, "forbidden", "Your account can't do this.")
+    if state.secret_enc is None:
+        return AppError(
+            409, "two_step_off", "Turn on two-step sign-in first: this needs your authenticator."
+        )
+    if state.locked_until is not None and state.locked_until > now:
+        return too_many_attempts()
+    secret = decrypt_secret(state.secret_enc)
+    step = verify_totp(secret, code, state.last_step) if secret else None
+    if step is None:
+        return await _wrong_code(
+            session,
+            lab_id=claims.lab_id,
+            user_id=claims.user_id,
+            state=state,
+            now=now,
+            client=client,
+            action="auth.code_failed",
+        )
+    await staff.record_two_step_success(session, claims.user_id, at=now, step=step)
+    return None
