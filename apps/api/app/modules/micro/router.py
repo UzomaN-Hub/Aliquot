@@ -13,12 +13,15 @@ from app.modules.micro.schemas import (
     AntibioticUpdate,
     ListsLoaded,
     MicroLists,
+    MicroSheet,
     NewAntibiotic,
     NewOrganism,
     OrganismOut,
     OrganismUpdate,
     PanelIn,
     PanelOut,
+    ReadyOut,
+    SaveWork,
 )
 
 router = APIRouter(prefix="/v1/micro", tags=["microbiology"])
@@ -84,3 +87,31 @@ async def update_panel(
     panel_id: UUID, body: PanelIn, request: Request, claims: ManagerOnly, key: IdempotencyKey
 ) -> PanelOut | dict[str, Any]:
     return await service.save_panel(claims, panel_id, body, key, client_info(request))
+
+
+# ── The work on a culture (decision 057) ─────────────────────────────────
+@router.get("/samples/{sample_id}", summary="The microbiology workbench for one sample")
+async def sheet(sample_id: UUID, claims: CurrentUser) -> MicroSheet:
+    return await service.sheet(claims, sample_id)
+
+
+@router.put(
+    "/samples/{sample_id}/tests/{test_id}",
+    summary="Save one test's worksheet as a new version (never edits an old one)",
+)
+async def save_work(
+    sample_id: UUID,
+    test_id: UUID,
+    body: SaveWork,
+    request: Request,
+    claims: CurrentUser,
+    key: IdempotencyKey,
+) -> MicroSheet | dict[str, Any]:
+    return await service.save_work(claims, sample_id, test_id, body, key, client_info(request))
+
+
+@router.post("/samples/{sample_id}/ready", summary="Plates read: send for verification")
+async def ready(
+    sample_id: UUID, request: Request, claims: CurrentUser, key: IdempotencyKey
+) -> ReadyOut | dict[str, Any]:
+    return await service.ready(claims, sample_id, key, client_info(request))
