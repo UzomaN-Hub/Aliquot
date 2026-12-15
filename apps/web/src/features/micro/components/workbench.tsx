@@ -23,6 +23,7 @@ import {
   type MicroSheet,
   type MicroWork,
 } from "../schemas";
+import { Isolates } from "./isolates";
 
 /** Media most labs plate on; a lab's own others go in the culture note. */
 const MEDIA = [
@@ -358,6 +359,20 @@ function TestWork({
         </Field>
       </Part>
 
+      {(["growth", "mixed_growth"].includes(work.culture.result) || work.isolates.length > 0) && (
+        <Part
+          title="Organisms and sensitivities"
+          hint="From your lab's lists. Pick a panel to fill in its antibiotics, then read each one."
+        >
+          <Isolates
+            lab={lab}
+            isolates={work.isolates}
+            disabled={!open}
+            onChange={(isolates) => set((w) => ({ ...w, isolates }))}
+          />
+        </Part>
+      )}
+
       <Field label="Comment" hint="For the report, e.g. Repeat specimen advised.">
         <Textarea
           rows={3}
@@ -408,6 +423,7 @@ function tidy(work: MicroWork): MicroWork {
       Object.entries(work.microscopy).map(([key, value]) => [key, t(value)]),
     ) as MicroWork["microscopy"],
     culture: { ...work.culture, note: t(work.culture.note) },
+    isolates: work.isolates.map((i) => ({ ...i, colony_count: t(i.colony_count) })),
     comment: t(work.comment),
   };
 }
