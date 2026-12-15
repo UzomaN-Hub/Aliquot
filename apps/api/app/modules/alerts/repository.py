@@ -61,3 +61,20 @@ async def due(session: AsyncSession, limit: int) -> list[tuple[UUID, UUID]]:
         text("SELECT id, lab_id FROM critical_alerts_due(:limit)"), {"limit": limit}
     )
     return [(r.id, r.lab_id) for r in rows]
+
+
+async def raised_between(
+    session: AsyncSession, since: datetime, until: datetime, sections: list[Section]
+) -> list[CriticalAlert]:
+    """Alerts raised in [since, until) for the lab statement (critical_alerts_raised_idx)."""
+    return list(
+        await session.scalars(
+            select(CriticalAlert)
+            .where(
+                CriticalAlert.raised_at >= since,
+                CriticalAlert.raised_at < until,
+                CriticalAlert.section.in_(sections),
+            )
+            .order_by(CriticalAlert.raised_at)
+        )
+    )

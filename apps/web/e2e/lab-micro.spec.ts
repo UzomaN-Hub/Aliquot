@@ -3,10 +3,11 @@ import { expect, test, type Browser } from "@playwright/test";
 import { totp } from "./support/totp";
 
 /**
- * Microbiology, day one and day two (Stage 12, decisions 056 and 057): Front Desk
- * requests a urine M/C/S; the Microbiology scientist receives it, records macroscopy,
- * microscopy and the Gram stain, saves (version 1), then reads the plates the next day
- * (version 2) and sends it for verification.
+ * Microbiology, day one and day two (Stages 12 and 13, decisions 056 to 058): Front
+ * Desk requests a urine M/C/S; the Microbiology scientist receives it, records
+ * macroscopy, microscopy and the Gram stain (version 1); the next day reads the plates,
+ * identifies E. coli, fills the urine panel and reads every antibiotic (version 2),
+ * then sends it for verification.
  */
 const PASSWORD = "tavnit-dev-2026"; // fictional, from dev_db.py
 const SECRET = "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"; // E2E_STAFF_TOTP_SECRET in e2e_seed.py
@@ -45,6 +46,14 @@ test("Microbiology: urine M/C/S over two days, then off to verification", async 
   await manager.getByLabel("Price (₦)").fill("5000");
   await manager.getByRole("button", { name: "Save changes" }).click();
   await expect(manager.getByText("Saved.")).toBeVisible();
+  // The lab's organisms and antibiotics (decision 056), if not loaded yet.
+  await manager.getByRole("link", { name: "← Catalogue" }).click();
+  await manager.getByRole("link", { name: "Organisms and antibiotics" }).click();
+  const loadLists = manager.getByRole("button", { name: "Load the default lists" });
+  const ecoli = manager.getByRole("cell", { name: "Escherichia coli", exact: true });
+  await expect(loadLists.or(ecoli)).toBeVisible();
+  if (await loadLists.isVisible()) await loadLists.click();
+  await expect(ecoli).toBeVisible();
   await office.context.close();
 
   // ── Front desk: patient, request, payment, collection ───────────────────
@@ -91,12 +100,38 @@ test("Microbiology: urine M/C/S over two days, then off to verification", async 
   await expect(scientist.getByText("Saved as version 1.")).toBeVisible();
   await expect(scientist.getByRole("button", { name: "Send for verification" })).toBeDisabled();
 
-  // ── Day two: the plates are read ────────────────────────────────────────
+  // ── Day two: the plates are read, E. coli identified, sensitivities read ─
   await work.getByLabel("Culture result").selectOption("growth");
   await work.getByLabel("Incubated (hours)").fill("24");
+  await work.getByRole("button", { name: "Add an organism" }).click();
+  const organism = work.getByRole("region", { name: "Organism 1" });
+  // The section is labelled "Organism 1" too: pick the dropdown itself.
+  await organism
+    .getByRole("combobox", { name: "Organism 1", exact: true })
+    .selectOption({ label: "Escherichia coli" });
+  await organism.getByLabel("Colony count 1").fill(">10^5 CFU/mL");
+  await organism.getByLabel("Antibiotic panel 1").selectOption({ label: "Urine, Gram-negative" });
+  await organism.getByRole("button", { name: "Use this panel" }).click();
+  const results = organism.getByLabel(/ result$/);
+  await expect(results).toHaveCount(10);
+  for (const select of await results.all()) await select.selectOption("S");
+  await organism.getByLabel("Ciprofloxacin result").selectOption("R");
   await work.getByRole("button", { name: "Save work" }).click();
   await expect(scientist.getByText("Saved as version 2.")).toBeVisible();
   await expect(work.getByLabel("Pus cells")).toHaveValue("20-25 /HPF"); // day one kept
   await scientist.getByRole("button", { name: "Send for verification" }).click();
   await expect(scientist.getByText(/Sent for verification/)).toBeVisible();
+
+  // ── The Chief Scientist verifies and releases (Stage 14, decision 059) ──
+  // Another person, so the shared test secret's current code is theirs to use once too.
+  const office2 = await signIn(browser, `e2e-micro-chief-${project}@tavnit-labs.example`, true);
+  const chief = office2.page;
+  await chief.getByRole("link", { name: "Verification", exact: true }).click();
+  await chief.getByRole("link", { name: `Review ${number}-MB1` }).click();
+  await expect(chief).toHaveURL(/\/micro$/);
+  const panel = chief.getByRole("region", { name: "Chief Scientist" });
+  await panel.getByRole("button", { name: "Verify and release" }).click();
+  await expect(chief.getByText(/^Released by E2E Micro Chief/)).toBeVisible();
+  // No worker runs in this test, so the PDF shows as on its way.
+  await expect(chief.getByRole("region", { name: "Reports" })).toBeVisible();
 });

@@ -768,3 +768,55 @@ async def reached_since(session: AsyncSession, since: datetime) -> dict[str, int
     statuses = (SampleStatus.RECEIVED, SampleStatus.RELEASED, SampleStatus.REJECTED)
     counts = await repository.reached_since(session, statuses, since)
     return {status.value: count for status, count in counts.items()}
+
+
+# ── The lab statement (decision 060) ─────────────────────────────────────
+@dataclass(frozen=True)
+class StatementSample:
+    """A sample that was received, rejected or released in a statement's period."""
+
+    id: UUID
+    barcode: str
+    section: Section
+    request_id: UUID
+    specimen_name: str
+    status: SampleStatus
+    rejection_reason: str | None
+    tests: list[str]
+    received_at: datetime | None  # first received, whenever that was
+    received_in_period: bool
+    rejected_in_period: bool
+    released_at: datetime | None  # released in the period
+
+
+async def for_statement(
+    session: AsyncSession, since: datetime, until: datetime, sections: list[Section]
+) -> list[StatementSample]:
+    """Every sample of these sections received, rejected or released in [since, until),
+    oldest event first. Inside the worker's lab transaction."""
+    statuses = (SampleStatus.RECEIVED, SampleStatus.REJECTED, SampleStatus.RELEASED)
+    events = await repository.events_between(session, statuses, since, until)
+    seen: dict[UUID, dict[SampleStatus, datetime]] = {}
+    for sample_id, status, at in events:
+        seen.setdefault(sample_id, {})[status] = at  # the latest of each kind wins
+    rows = {s.id: s for s in await repository.many(session, list(seen))}
+    wanted = [sid for sid in seen if sid in rows and rows[sid].section in sections]
+    codes = await repository.test_codes(session, wanted)
+    first_received = await repository.received_at(session, wanted)
+    return [
+        StatementSample(
+            id=sid,
+            barcode=rows[sid].barcode,
+            section=rows[sid].section,
+            request_id=rows[sid].request_id,
+            specimen_name=rows[sid].specimen_name,
+            status=rows[sid].status,
+            rejection_reason=rows[sid].rejection_reason,
+            tests=codes[sid],
+            received_at=first_received.get(sid),
+            received_in_period=SampleStatus.RECEIVED in seen[sid],
+            rejected_in_period=SampleStatus.REJECTED in seen[sid],
+            released_at=seen[sid].get(SampleStatus.RELEASED),
+        )
+        for sid in wanted
+    ]

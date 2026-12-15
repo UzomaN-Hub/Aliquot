@@ -100,6 +100,7 @@ def main() -> None:
                 "e2e-request-manager",
                 "e2e-haem-manager",
                 "e2e-micro-manager",
+                "e2e-statement-manager",
             ):
                 _seed_lab_manager(
                     connection,
@@ -117,6 +118,16 @@ def main() -> None:
                 totp_secret=E2E_STAFF_TOTP_SECRET,
                 role="chief_scientist",
                 section="chem_path",
+            )
+            # A Microbiology Chief Scientist who releases the report (e2e/lab-micro.spec.ts).
+            _seed_lab_manager(
+                connection,
+                browser,
+                staff_hash,
+                prefix="e2e-micro-chief",
+                totp_secret=E2E_STAFF_TOTP_SECRET,
+                role="chief_scientist",
+                section="microbiology",
             )
             # A Microbiology Lab Scientist for the workbench (e2e/lab-micro.spec.ts).
             _seed_lab_manager(

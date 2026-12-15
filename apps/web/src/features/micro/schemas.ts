@@ -68,6 +68,26 @@ export const cultureResults = [
   ["contaminated", "Contaminated"],
 ] as const;
 
+export const susceptibilitySchema = z.object({
+  antibiotic_id: z.string(),
+  antibiotic: z.string(),
+  result: z.enum(["S", "I", "R"]).nullable(),
+  zone_mm: z.number().int().nullable(),
+  mic: z.string().nullable(),
+});
+export type Susceptibility = z.infer<typeof susceptibilitySchema>;
+
+export const isolateSchema = z.object({
+  organism_id: z.string(),
+  organism: z.string(),
+  gram: z.string(),
+  growth: z.enum(["scanty", "light", "moderate", "heavy"]),
+  colony_count: z.string().nullable(),
+  panel: z.string().nullable(),
+  susceptibilities: z.array(susceptibilitySchema),
+});
+export type Isolate = z.infer<typeof isolateSchema>;
+
 export const microWorkSchema = z.object({
   macroscopy: z.object({ appearance: short, note: short }),
   microscopy: z.object({
@@ -87,6 +107,8 @@ export const microWorkSchema = z.object({
     incubated_hours: z.number().int().nullable(),
     note: short,
   }),
+  // Older versions saved before Stage 13 have no isolates.
+  isolates: z.array(isolateSchema).default([]),
   comment: short,
 });
 export type MicroWork = z.infer<typeof microWorkSchema>;
@@ -120,8 +142,14 @@ export const microSheetSchema = z.object({
           stage: z.string(),
           entered_by: z.string(),
           entered_at: z.string(),
+          reason: z.string().nullable().default(null),
         }),
       ),
+      // Decision 059: who sent the reports out, and when.
+      preliminary_at: z.string().nullable().default(null),
+      preliminary_by: z.string().nullable().default(null),
+      verified_by: z.string().nullable().default(null),
+      released_at: z.string().nullable().default(null),
     }),
   ),
 });

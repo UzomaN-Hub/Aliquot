@@ -44,6 +44,7 @@ from app.modules.delivery.schemas import (
     ReportOut,
     SampleReports,
 )
+from app.modules.micro import service as micro
 from app.modules.outbox import service as outbox
 from app.modules.outbox.service import Event, EventError
 from app.modules.patients import service as patients
@@ -54,6 +55,8 @@ from app.modules.tenants import service as tenants
 
 if TYPE_CHECKING:
     from app.modules.auth.service import ClientInfo
+    from app.modules.micro.schemas import Isolate, MicroWork
+    from app.modules.patients.schemas import PatientOut
     from app.modules.results.schemas import EntrySheet, SheetParameter
 
 log = logging.getLogger(__name__)
@@ -69,11 +72,14 @@ async def make_report(session: AsyncSession, event: Event) -> None:
     if await repository.made_for_event(session, event.id):
         return  # this event's report already exists: a repeated job does nothing
     sample_id = UUID(event.payload["sample_id"])
+    sample = await samples.for_report(session, sample_id)
+    if sample.section is Section.MICROBIOLOGY:
+        await _make_micro_report(session, event, sample)
+        return
     sheet = await results.report_sheet(session, event.lab_id, sample_id)
     if sheet.status != "released":
         raise EventError("Sample is not released")
 
-    sample = await samples.for_report(session, sample_id)
     request = await requests.for_report(session, sample.request_id)
     patient = await patients.patient_for_label(session, request.patient_id)
     lab = await tenants.letterhead(session, event.lab_id)
@@ -93,7 +99,54 @@ async def make_report(session: AsyncSession, event: Event) -> None:
         now=datetime.now(UTC),
         platform_name=get_settings().platform_name,
     )
-    html = pdf.render_html(context)
+    await _publish(session, event, sample_id, version, kind, pdf.render_html(context))
+
+
+async def _make_micro_report(
+    session: AsyncSession, event: Event, sample: samples.EntrySample
+) -> None:
+    """A microbiology PDF (decision 059): preliminary while the culture grows, then the
+    final report, then amended ones. A preliminary job that runs after the final
+    release makes nothing: the final report already replaces it."""
+    data = await micro.report_data(session, sample.id)
+    released = data.sample.status is samples.SampleStatus.RELEASED
+    if event.event_type == "micro.preliminary":
+        if released:
+            return
+        kind = ReportKind.PRELIMINARY
+    else:
+        if not released:
+            raise EventError("Sample is not released")
+        kind = ReportKind.AMENDED if data.amended else ReportKind.FINAL
+    request = await requests.for_report(session, sample.request_id)
+    patient = await patients.patient_for_label(session, request.patient_id)
+    lab = await tenants.letterhead(session, event.lab_id)
+    version = await repository.latest_version(session, sample.id) + 1
+    context = micro_report_context(
+        data=data,
+        lab=lab,
+        logo=await _logo(lab.logo_key),
+        request=request,
+        patient=patient,
+        kind=kind,
+        version=version,
+        now=datetime.now(UTC),
+        platform_name=get_settings().platform_name,
+    )
+    await _publish(
+        session, event, sample.id, version, kind, pdf.render_html(context, "micro_report.html")
+    )
+
+
+async def _publish(
+    session: AsyncSession,
+    event: Event,
+    sample_id: UUID,
+    version: int,
+    kind: ReportKind,
+    html: str,
+) -> None:
+    """HTML to PDF, stored with its fingerprint, recorded, audited."""
     try:
         document = await asyncio.to_thread(pdf.html_to_pdf, html)
     except pdf.PdfEngineMissing as error:
@@ -278,6 +331,151 @@ def _age(days: int, years: int) -> str:
     if days >= 61:
         return f"{days // 30} months"
     return f"{days} days"
+
+
+# ── Microbiology on paper (decision 059; pure: tested without the PDF engine) ─
+_MICROSCOPY = (
+    ("pus_cells", "Pus cells"),
+    ("red_cells", "Red cells"),
+    ("epithelial_cells", "Epithelial cells"),
+    ("yeast_cells", "Yeast cells"),
+    ("casts", "Casts"),
+    ("crystals", "Crystals"),
+    ("parasites", "Parasites"),
+    ("other", "Other"),
+)
+_ARRANGEMENT = {"clusters": " in clusters", "chains": " in chains", "pairs": " in pairs"}
+
+
+def gram_line(reaction: str, shape: str, arrangement: str | None, amount: str) -> str:
+    """e.g. "Many Gram-negative bacilli", "Few Gram-positive cocci in clusters"."""
+    sign = "positive" if reaction == "pos" else "negative"
+    return f"{amount.capitalize()} Gram-{sign} {shape}{_ARRANGEMENT.get(arrangement or '', '')}"
+
+
+def culture_line(result: str, hours: int | None) -> str:
+    after = f" after {hours} hours of incubation" if hours else ""
+    return {
+        "pending": "Culture in progress",
+        "no_growth": f"No growth{after}",
+        "growth": f"Growth{after}",
+        "mixed_growth": f"Mixed growth{after}",
+        "contaminated": "Contaminated: please send a fresh specimen",
+    }[result]
+
+
+def _isolate(isolate: "Isolate") -> dict[str, Any]:
+    p = pdf.printable
+    detail = [f"{isolate.growth.capitalize()} growth"]
+    if isolate.colony_count:
+        detail.append(p(isolate.colony_count))
+    return {
+        "organism": p(isolate.organism),
+        "detail": ", ".join(detail),
+        "lines": [
+            {
+                "antibiotic": p(s.antibiotic),
+                "result": s.result or "",
+                "resistant": s.result == "R",
+                "zone": "" if s.zone_mm is None else str(s.zone_mm),
+                "mic": p(s.mic or ""),
+            }
+            for s in isolate.susceptibilities
+        ],
+    }
+
+
+def _micro_test(name: str, work: "MicroWork", reasons: list[str]) -> dict[str, Any]:
+    p = pdf.printable
+    macro = ", ".join(p(x) for x in (work.macroscopy.appearance, work.macroscopy.note) if x)
+    microscopy = [
+        {"name": label, "value": p(value)}
+        for key, label in _MICROSCOPY
+        if (value := getattr(work.microscopy, key))
+    ]
+    return {
+        "name": p(name),
+        "macroscopy": macro,
+        "microscopy": microscopy,
+        "gram": [gram_line(g.reaction, g.shape, g.arrangement, g.amount) for g in work.gram_stain],
+        "culture": culture_line(work.culture.result, work.culture.incubated_hours),
+        "culture_note": p(work.culture.note or ""),
+        "isolates": [_isolate(i) for i in work.isolates],
+        "any_mic": any(s.mic for i in work.isolates for s in i.susceptibilities),
+        "comment": p(work.comment or ""),
+        "reasons": [p(r) for r in reasons],
+    }
+
+
+def micro_report_context(
+    *,
+    data: "micro.MicroReportData",
+    lab: tenants.Letterhead,
+    logo: str | None,
+    request: requests.ReportRequest,
+    patient: "PatientOut",
+    kind: ReportKind,
+    version: int,
+    now: datetime,
+    platform_name: str,
+) -> dict[str, Any]:
+    zone = lab.timezone
+    sample = data.sample
+    at = (sample.collected_at or now).astimezone(zone).date()
+    days = (at - patient.date_of_birth).days
+    years = (
+        at.year
+        - patient.date_of_birth.year
+        - ((at.month, at.day) < (patient.date_of_birth.month, patient.date_of_birth.day))
+    )
+    contact = [x for x in (lab.legal_name, lab.address, lab.phone, lab.email) if x]
+    doctor = request.doctor_name
+    if doctor and request.doctor_facility:
+        doctor = f"{doctor}, {request.doctor_facility}"
+    labels = {
+        ReportKind.PRELIMINARY: "Preliminary report",
+        ReportKind.FINAL: "Final report",
+        ReportKind.AMENDED: "Amended report",
+    }
+    return {
+        "lab": {"name": lab.name, "contact": contact, "logo": logo},
+        "signatories": [{"name": name, "title": title} for name, title in lab.signatories],
+        "section_name": samples.SECTION_NAMES[Section.MICROBIOLOGY],
+        "kind": kind.value,
+        "kind_label": labels[kind],
+        "first_released": _when(data.released_at, zone),
+        "patient": {
+            "name": f"{patient.surname.upper()}, {patient.other_names}",
+            "sex": _SEX.get(patient.sex.value, patient.sex.value),
+            "age": _age(days, years),
+            "dob": _day(patient.date_of_birth) + (" (estimated)" if patient.dob_estimated else ""),
+            "hospital_no": patient.hospital_no,
+        },
+        "request": {
+            "lab_no": request.lab_no,
+            "doctor": doctor,
+            "clinical_details": request.clinical_details,
+        },
+        "sample": {
+            "barcode": sample.barcode,
+            "specimen": sample.specimen_name,
+            "collected": _when(sample.collected_at, zone),
+            "received": _when(sample.received_at, zone),
+            "released": _when(data.released_at, zone),
+            "priority": "STAT" if sample.is_stat else "Routine",
+        },
+        "tests": [_micro_test(t.name, t.work, t.reasons) for t in data.tests],
+        "entered_by": ", ".join(data.entered_by),
+        "preliminary_by": data.preliminary_by,
+        "preliminary_at": _when(data.preliminary_at, zone),
+        "verified_by": data.verified_by,
+        "released_at": _when(data.released_at, zone),
+        "amended_by": data.amended_by,
+        "amended_at": _when(data.amended_at, zone),
+        "version": version,
+        "generated_at": _when(now, zone),
+        "platform_name": platform_name,
+    }
 
 
 # ── Staff open reports (PAGES 23, review) ────────────────────────────────
