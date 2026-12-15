@@ -1,0 +1,94 @@
+# Performance (TESTING.md §9, decision 064): every screen's queries on the full dataset
+# (20 labs, 1,000,000 samples, ~5.6 million results). Runs on GitHub's machine, never
+# Uzoma's laptop. When it runs:
+# - pull requests that change the database or how it's queried (migrations, repositories,
+#   the perf scripts themselves);
+# - nightly, so main never drifts;
+# - by hand (Actions → Performance → Run workflow).
+name: Performance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/api/migrations/**"
+      - "apps/api/app/modules/**/repository.py"
+      - "apps/api/app/scripts/perf_*.py"
+      - ".github/workflows/performance.yml"
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC nightly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  queries:
+    name: Query speed (EXPLAIN ANALYZE, 1M samples)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: aliquot
+          POSTGRES_PASSWORD: aliquot_dev
+          POSTGRES_DB: aliquot
+        ports:
+          - 5432:5432
+        # Default settings on purpose: 128 MB of cache is close to a small hosted
+        # database, so a plan that only works with lots of memory shows up here.
+        options: >-
+          --health-cmd "pg_isready -U aliquot -d aliquot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Dummy values that only work against this throwaway database.
+      ENVIRONMENT: test
+      PLATFORM_NAME: Aliquot
+      PLATFORM_DOMAIN: localhost
+      TENANT_MODE: path
+      DATABASE_URL: postgresql+psycopg://aliquot_app:aliquot_app_dev@127.0.0.1:5432/aliquot
+      PLATFORM_DATABASE_URL: postgresql+psycopg://aliquot_platform:aliquot_platform_dev@127.0.0.1:5432/aliquot
+      MIGRATION_DATABASE_URL: postgresql+psycopg://aliquot:aliquot_dev@127.0.0.1:5432/aliquot
+      PUBLIC_WEB_URL: http://localhost:3000
+      TOTP_ENCRYPTION_KEY: mb6PcIuROO_Su8c0V4l5kFex_g3-6AhGVXsnVWUOIMM= # CI-only, protects nothing
+      JWT_SECRET: ci-only-secret-that-is-at-least-32-characters
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv (with download cache)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-python: true
+
+      - name: Install Python 3.13 and dependencies from uv.lock
+        run: uv sync --locked
+
+      # Migrates, sets the app role's password, then fills 20 labs in SQL.
+      - name: Seed the full dataset
+        run: uv run python -m app.scripts.perf_seed
+
+      - name: Explain every screen's queries
+        run: uv run python -m app.scripts.perf_explain --report "$RUNNER_TEMP/query-speed.md"
+
+      # The table shows on the run's summary page, pass or fail.
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/query-speed.md" ]; then
+            { echo "## Query speed on 1,000,000 samples"; cat "$RUNNER_TEMP/query-speed.md"; } >> "$GITHUB_STEP_SUMMARY"
+          fi

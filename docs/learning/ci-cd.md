@@ -99,3 +99,12 @@ Redis service container (with the worker), the 150 KB bundle budget, E2E, securi
 - **`codeql`:** GitHub's code scanner reads the code as data flows ("does user input reach a SQL query or HTML unescaped?"). `security-events: write` lets it publish findings in the repository's **Security** tab. It's the only job given that permission.
 - **`semgrep`:** pattern rules from OWASP and the language communities. `--severity ERROR --error` fails the job only on serious findings; tests and e2e files are excluded because they hold deliberate bad inputs.
 - **Dependabot** (`.github/dependabot.yml`): not a workflow but a GitHub service. Weekly, it opens a PR per outdated package or action; CI runs on each, and we merge the green ones.
+
+## The performance workflow (`performance.yml`, decision 064)
+- **Triggers:** PRs that change `apps/api/migrations/**`, any `repository.py`, the `perf_*.py` scripts or the workflow itself; nightly at 03:00 UTC; and by hand (`workflow_dispatch`).
+- **`concurrency` with `cancel-in-progress: true`:** a newer push stops the older run. Only the latest code matters.
+- **`services.postgres`:** a fresh Postgres 17 with **default settings** (128 MB of cache, close to a small hosted database), so a plan that needs lots of memory is caught here.
+- **Seed the full dataset:** `perf_seed` migrates, sets the app role's password, and fills 20 labs. It takes several minutes; `timeout-minutes: 60` is the safety net.
+- **Explain every screen's queries:** fails the job on any query at 50 ms or more, or any Seq Scan of a table over 100,000 rows.
+- **`if: always()` + `$GITHUB_STEP_SUMMARY`:** the report table shows on the run's page even when the check failed, which is exactly when you need it.
+- **Secrets:** none. Every value is a dummy that only works on this throwaway database.
