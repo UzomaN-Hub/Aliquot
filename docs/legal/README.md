@@ -26,7 +26,6 @@ Drafts for review by Uzoma's lawyer (Stage 17). Corrections come back from the r
 
 Everything in `[square brackets]` is a value to decide or fill in.
 
-## To build before these are published
-The documents describe the service as it will be at launch. Two items they promise are not built yet:
-- **Error tracking (Sentry)** set up so that no personal data is sent (Stage 16).
-- **Automatic clean-up** of idempotency and job records after the retention period (Stage 16).
+## Built for these documents
+- **Error tracking (Sentry)** sends no personal data: request bodies, cookies, headers, users, local variables and breadcrumbs are dropped, and emails and phone numbers are masked in error messages (decision 063). It runs once a Sentry project's DSN is set.
+- **Automatic clean-up** of idempotency keys and finished jobs older than 30 days, daily at 03:00 UTC (decision 063).

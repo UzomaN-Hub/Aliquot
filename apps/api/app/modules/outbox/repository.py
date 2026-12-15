@@ -68,3 +68,12 @@ async def sample_jobs(session: AsyncSession, sample_id: str) -> tuple[bool, bool
         )
     ).one()
     return bool(row.waiting), bool(row.failed)
+
+
+async def purge(session: AsyncSession, keep_days: int) -> tuple[int, int, int]:
+    """Through housekeeping_purge (migration 0031): (idempotency keys, finished jobs,
+    console idempotency keys) deleted. Across all labs; the function decides what."""
+    row = (
+        await session.execute(text("SELECT * FROM housekeeping_purge(:days)"), {"days": keep_days})
+    ).one()
+    return int(row.purged_keys), int(row.purged_jobs), int(row.purged_console_keys)

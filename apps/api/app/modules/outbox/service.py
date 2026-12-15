@@ -159,3 +159,18 @@ async def sample_jobs(session: AsyncSession, sample_id: UUID) -> tuple[bool, boo
     """For a sample's screens, inside the caller's lab transaction: is work still
     waiting for it, and did any of it fail for good?"""
     return await repository.sample_jobs(session, str(sample_id))
+
+
+# ── Housekeeping (decision 063) ──────────────────────────────────────────
+KEEP_DAYS: Final = 30
+
+
+async def housekeeping(keep_days: int = KEEP_DAYS) -> dict[str, int]:
+    """Daily: delete idempotency keys and finished jobs older than `keep_days`. Neither
+    is a clinical record: a key only needs to outlive a client's retries, a finished
+    job only an investigation. Failed jobs stay (the console counts them)."""
+    async with transaction() as session:
+        keys, jobs_done, console_keys = await repository.purge(session, keep_days)
+    counts = {"idempotency_keys": keys, "finished_jobs": jobs_done, "console_keys": console_keys}
+    log.info("Housekeeping purged %s", counts)
+    return counts
