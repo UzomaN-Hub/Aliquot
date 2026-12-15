@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # Shared with the web proxy: the API trusts the visitor IP the proxy forwards only
     # when this matches. Unset locally and in CI (the direct connection is used).
     proxy_secret: SecretStr | None = None
+    # Error tracking (decision 063). Off unless a DSN is set; never sends personal data.
+    sentry_dsn: SecretStr | None = None
+    sentry_traces_rate: float = Field(default=0.1, ge=0.0, le=1.0)
 
     # Where PDFs and logos are kept (decision 041). Locally a folder on disk; deployed,
     # a private Cloudflare R2 bucket reached with an S3-style key pair.

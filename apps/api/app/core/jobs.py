@@ -13,6 +13,7 @@ from functools import lru_cache
 from typing import Final
 
 from celery import Celery
+from celery.schedules import crontab
 from kombu import Queue
 
 from app.core.config import get_settings
@@ -23,6 +24,7 @@ DEFAULT: Final = "default"
 RELAY_TASK: Final = "outbox.relay"
 PROCESS_TASK: Final = "outbox.process"
 ALERTS_TASK: Final = "alerts.sweep"
+HOUSEKEEPING_TASK: Final = "housekeeping.purge"
 
 # How often Beat sweeps for due events: the safety net when a nudge is lost, and the
 # clock that brings failed events back for another try.
@@ -66,6 +68,12 @@ def get_celery() -> Celery:
                 "task": ALERTS_TASK,
                 "schedule": 60.0,
                 "options": {"queue": CRITICAL, "expires": 60.0},
+            },
+            # Old idempotency keys and finished jobs, once a day at 03:00 UTC (063).
+            "housekeeping": {
+                "task": HOUSEKEEPING_TASK,
+                "schedule": crontab(hour=3, minute=0),
+                "options": {"queue": DEFAULT, "expires": 3600.0},
             },
         },
     )

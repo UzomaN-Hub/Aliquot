@@ -50,7 +50,13 @@ def sweep_alerts() -> int:
     return run(alerts.escalate_due())
 
 
+def housekeeping() -> dict[str, int]:
+    """Delete old idempotency keys and finished jobs (decision 063)."""
+    return run(outbox.housekeeping())
+
+
 def register(app: Celery) -> None:
     app.task(name=jobs.RELAY_TASK)(relay)
     app.task(name=jobs.PROCESS_TASK)(process)
     app.task(name=jobs.ALERTS_TASK)(sweep_alerts)
+    app.task(name=jobs.HOUSEKEEPING_TASK)(housekeeping)
