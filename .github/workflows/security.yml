@@ -40,7 +40,8 @@ jobs:
           grep " $file\$" checksums.txt | sha256sum --check --strict
           tar -xzf "$file" gitleaks
       - name: Scan every commit
-        run: ./gitleaks git --redact --no-banner --exit-code 1 .
+        # --verbose lists each finding (rule, file, line, commit); --redact hides the value.
+        run: ./gitleaks git --redact --verbose --no-banner --exit-code 1 .
 
   dependencies:
     name: Dependencies (pip-audit, pnpm audit)
@@ -104,7 +105,7 @@ jobs:
           version: "0.13.9"
       - name: Scan (fails on findings rated ERROR)
         run: >
-          uvx semgrep==1.131.0 scan --metrics=off --error --severity ERROR
+          uvx --with "setuptools<81" semgrep==1.131.0 scan --metrics=off --error --severity ERROR
           --config p/owasp-top-ten --config p/python --config p/typescript --config p/react
           --exclude "**/tests/**" --exclude "**/*.test.ts*" --exclude "apps/web/e2e/**"
           apps
