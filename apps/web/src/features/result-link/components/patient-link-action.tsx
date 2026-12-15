@@ -8,6 +8,7 @@ import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
 import { toApiError } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format/dates";
+import { whatsappLink } from "@/lib/messaging/whatsapp";
 
 import { createPatientLink } from "../api";
 import type { PatientLink } from "../schemas";
@@ -78,6 +79,23 @@ export function PatientLinkAction({
                 {formatDateTime(link.expires_at, timezone)}, and this is the only time it&apos;s
                 shown.
               </p>
+              {whatsappLink(link.phone, link.message) && (
+                <div className="flex flex-col items-start gap-1">
+                  {/* A new tab: the lab's own WhatsApp opens; Aliquot stays open. */}
+                  <Button asChild size="lg">
+                    <a
+                      href={whatsappLink(link.phone, link.message) ?? undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Send by WhatsApp
+                    </a>
+                  </Button>
+                  <span className="text-caption text-ink-muted">
+                    Opens your lab&apos;s WhatsApp with the message ready. Press send there.
+                  </span>
+                </div>
+              )}
             </>
           ) : (
             <div>

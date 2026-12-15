@@ -6,7 +6,7 @@ and every try is audited.
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -186,3 +186,20 @@ def test_expired_replaced_unknown_and_suspended(
         {"id": lab},
     )
     assert _open(client, newest, "1234").json()["code"] == "lab_unavailable"
+
+
+def test_the_link_comes_with_a_message_for_the_labs_own_whatsapp(
+    client: TestClient, people: dict[str, dict[str, str]], released: str
+) -> None:
+    """Decision 061: Front Desk sends it from the lab's WhatsApp. The message carries the
+    link and how to open it, never a result."""
+    made = client.post(
+        f"/v1/reports/sample/{released}/patient-link",
+        headers={**people["desk"], "Idempotency-Key": str(uuid4())},
+    ).json()
+    assert made["phone"] and made["phone"].isdigit()
+    message = made["message"]
+    assert message.startswith("Hello Ada, your results from ")
+    assert made["url"] in message
+    assert "last 4 digits" in message and "works until" in message
+    assert "6.5" not in message and "Potassium" not in message

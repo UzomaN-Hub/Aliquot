@@ -36,7 +36,7 @@
 1. Verification queue for their sections, STAT first.
 2. Open sample: results, flags, previous results for the patient, entry notes.
 3. Verify and release (may include own entries), or send back to bench with a comment.
-4. On release: PDF generated; patient gets WhatsApp link; doctor gets WhatsApp summary + link.
+4. On release: PDF generated. Front Desk makes the patient's result link and taps **Send by WhatsApp**: the lab's own WhatsApp opens with the message ready (decision 061). Automatic sending to patients and doctors comes later (Option A).
 5. Amend after release: reason required, new version created, patient and doctor notified "Amended result".
 
 ## 6. Critical value escalation (automatic)
@@ -64,7 +64,7 @@
 3. Read it on screen: a watermark shows the reader's name and the time. Every opening is audited.
 4. Download as PDF only with the code again and a written reason, both audited. Never emailed.
 
-## 9. Daily report (automatic, n8n)
+## 9. Daily report: dropped (decision 061; lab statements cover any period)
 07:00 each day → Manager and Chief Scientists receive yesterday's numbers: received, released, rejected (reasons), criticals and acknowledgement times, turnaround breaches.
 
 ## 10. Account flows (all staff)

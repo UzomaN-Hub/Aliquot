@@ -12,6 +12,7 @@ import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { toApiError } from "@/lib/api/client";
 import { formatBenchTime, formatDateTime } from "@/lib/format/dates";
 import { sectionLabels } from "@/lib/format/labels";
+import { telLink, whatsappLink } from "@/lib/messaging/whatsapp";
 import { useSessionStore } from "@/stores/session";
 
 import { useAcknowledge, useAlerts } from "../queries";
@@ -143,10 +144,13 @@ function AlertRow({
           <span className="font-mono">{alert.barcode}</span> · {sectionLabels[alert.section]}
         </span>
         {alert.doctor ? (
-          <span className="text-caption text-ink-secondary">
-            Requested by {alert.doctor.name}
-            {alert.doctor.phone && ` · ${alert.doctor.phone}`}
-          </span>
+          <>
+            <span className="text-caption text-ink-secondary">
+              Requested by {alert.doctor.name}
+              {alert.doctor.phone && ` · ${alert.doctor.phone}`}
+            </span>
+            {alert.status === "open" && <ReachDoctor alert={alert} />}
+          </>
         ) : (
           <span className="text-caption text-ink-muted">No requesting doctor recorded</span>
         )}
@@ -237,5 +241,36 @@ function AcknowledgeDialog({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * One tap to reach the requesting doctor (decision 061): a phone call, or the lab's own
+ * WhatsApp with the critical result typed in. Nothing is sent until staff press send.
+ */
+function ReachDoctor({ alert }: { alert: Alert }) {
+  const labName = useSessionStore((state) => state.session?.lab.name ?? "the lab");
+  const phone = alert.doctor?.phone ?? null;
+  const call = telLink(phone);
+  const message =
+    `Critical result from ${labName}: ${alert.patient_name}, lab no. ${alert.lab_no}. ` +
+    `${alert.parameter} ${alert.value}${alert.unit ? ` ${alert.unit}` : ""} (${alert.flag}). ` +
+    "Please call the lab.";
+  const chat = whatsappLink(phone, message);
+  if (!call && !chat) return null;
+  const linkClass = "font-medium text-ink underline underline-offset-4";
+  return (
+    <span className="flex gap-4 text-caption">
+      {call && (
+        <a href={call} className={linkClass}>
+          Call the doctor
+        </a>
+      )}
+      {chat && (
+        <a href={chat} target="_blank" rel="noopener noreferrer" className={linkClass}>
+          WhatsApp the doctor
+        </a>
+      )}
+    </span>
   );
 }

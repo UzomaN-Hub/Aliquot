@@ -37,7 +37,13 @@ export const publicResultSchema = z.object({
 
 export const linkOpenedSchema = z.object({ grant: z.string(), result: publicResultSchema });
 
-export const patientLinkSchema = z.object({ url: z.string(), expires_at: z.string() });
+export const patientLinkSchema = z.object({
+  url: z.string(),
+  expires_at: z.string(),
+  // Decision 061: sent from the lab's own WhatsApp.
+  phone: z.string().nullable().default(null),
+  message: z.string().default(""),
+});
 
 export const digitsSchema = z.object({
   digits: z.string().regex(/^[0-9]{4}$/, "Enter the last 4 digits of your phone number."),

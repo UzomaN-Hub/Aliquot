@@ -15,11 +15,10 @@
 | Redis | Render Key Value, Frankfurt | Job broker, cache, rate limits, live-update fan-out |
 | Postgres | Supabase Pro, Frankfurt (eu-central) | All data, RLS tenant isolation |
 | Object storage | Cloudflare R2 | PDFs and logos (private, short-lived signed URLs) |
-| n8n | Render | Daily report, Google Sheets export |
 
 **Region:** API, worker, Redis and database sit in the same Frankfurt region, the closest option to Nigeria among these providers. Database round trips stay around 1–2 ms instead of crossing an ocean on every query.
 
-The browser talks to the web app, which proxies `/api/v1` to the API (FRONTEND.md §5); only live updates (SSE) go to the API directly. Worker, Redis, database and n8n are never public.
+The browser talks to the web app, which proxies `/api/v1` to the API (FRONTEND.md §5); only live updates (SSE) go to the API directly. Worker, Redis and database are never public.
 
 ---
 
