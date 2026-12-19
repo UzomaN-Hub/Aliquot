@@ -108,3 +108,13 @@ Redis service container (with the worker), the 150 KB bundle budget, E2E, securi
 - **Explain every screen's queries:** fails the job on any query at 50 ms or more, or any Seq Scan of a table over 100,000 rows.
 - **`if: always()` + `$GITHUB_STEP_SUMMARY`:** the report table shows on the run's page even when the check failed, which is exactly when you need it.
 - **Secrets:** none. Every value is a dummy that only works on this throwaway database.
+
+## The load-test workflow (`load.yml`, decision 065)
+- **`workflow_dispatch` with `inputs`:** only runs when you press "Run workflow", where you choose a profile from a list (`type: choice`), a duration and a dataset size.
+- **Inputs through `env`:** `PROFILE: ${{ inputs.profile }}`, then `"$PROFILE"` in the script. Writing `${{ inputs.profile }}` directly inside `run:` would paste the text into the shell before it runs, so a crafted value could run commands (script injection). Going through the environment keeps it plain data.
+- **`concurrency: load-tests` without cancelling:** two load tests never share the runner, and a running one is never killed by a second click.
+- **`timeout-minutes: 330`:** GitHub's hosted runners stop at 6 hours; a 4-hour soak plus seeding fits.
+- **`ENVIRONMENT: local`:** the app keeps a real connection pool (under `test` it opens one connection per request, for pytest).
+- **Starting the API in the background:** `nohup … &`, then a loop polls `/health` for up to 60 s before k6 starts.
+- **`grafana/setup-k6-action`, pinned by commit:** installs k6 2.4.0.
+- **`if: always()` on the report:** the numbers appear on the summary page even when a threshold failed.
