@@ -36,7 +36,13 @@ from app.core.platform_security import (
     totp_provisioning,
     verify_totp,
 )
-from app.core.security import hash_password, hash_token, new_refresh_token, verify_password
+from app.core.security import (
+    check_password,
+    hash_token,
+    make_password_hash,
+    new_refresh_token,
+    password_slot,
+)
 from app.modules.audit import service as audit
 from app.modules.audit.service import ActorType
 from app.modules.auth import service as auth
@@ -109,10 +115,11 @@ def session_ended() -> AppError:
 # ── Sign-in: password, then a 6-digit code ────────────────────────────────
 async def sign_in(email: str, password: str, client: ClientInfo) -> SignInStepResponse:
     result: SignInStepResponse | None = None
-    async with platform_transaction() as session:
+    # The slot before the transaction, as for lab sign-in (decision 067).
+    async with password_slot(), platform_transaction() as session:
         admin = await repository.get_admin_by_email(session, staff.normalise_email(email))
         usable = admin is not None and admin.active
-        ok = verify_password(admin.password_hash if admin and usable else None, password)
+        ok = await check_password(admin.password_hash if admin and usable else None, password)
         if admin is not None and usable and ok:
             if admin.totp_secret_enc is None:
                 # First sign-in: 2FA is set up before the console opens (ARCHITECTURE §9).
@@ -906,7 +913,7 @@ async def accept_invite(token: str, password: str, client: ClientInfo) -> None:
             raise AppError(
                 422, "password_is_email", "Choose a password that isn't your email.", "password"
             )
-        admin.password_hash = hash_password(password)
+        admin.password_hash = await make_password_hash(password)
         invite.used_at = datetime.now(UTC)
         await audit.record(
             session,
@@ -962,7 +969,7 @@ async def _prove_identity(
             raise session_ended()
         if admin.totp_locked_until is not None and admin.totp_locked_until > now:
             raise too_many_attempts()
-        if not verify_password(admin.password_hash, password):
+        if not await check_password(admin.password_hash, password):
             counted = await _wrong_code(
                 session, admin, now, client, "platform.account_password_failed"
             )
@@ -1064,7 +1071,7 @@ async def change_password(
             raise AppError(
                 422, "password_is_email", "Choose a password that isn't your email.", "new_password"
             )
-        admin.password_hash = hash_password(new_password)
+        admin.password_hash = await make_password_hash(new_password)
         admin.password_changed_at = now
         family = await _current_family(session, claims)
         ended = await repository.revoke_other_sessions(session, admin.id, family, now)

@@ -31,14 +31,15 @@ from app.core.platform_security import (
 )
 from app.core.security import (
     AccessClaims,
+    check_password,
     create_access_token,
     create_lab_mfa_challenge,
     decode_lab_mfa_challenge,
-    hash_password,
     hash_token,
+    make_password_hash,
     new_refresh_token,
     password_needs_rehash,
-    verify_password,
+    password_slot,
 )
 from app.modules.audit import service as audit
 from app.modules.audit.service import ActorType
@@ -244,7 +245,9 @@ async def sign_in(
 
     result: SignedIn | TwoStep | None = None
     blocked = False
-    async with transaction() as session:
+    # The slot first, then the transaction: a sign-in waiting its turn holds no
+    # database connection, and a storm gets quick 429s (decision 067).
+    async with password_slot(), transaction() as session:
         lab = await tenants.find_active_lab(session, lab_slug)
         await set_current_lab(session, lab.id)
         if over_limit is None:
@@ -286,11 +289,15 @@ async def _check_password(
     account = await staff.find_account_by_email(session, email)
     usable = account is not None and account.is_active and account.password_hash is not None
     # Always run the slow hash check, even for unknown emails (timing stays equal).
-    password_ok = verify_password(account.password_hash if account and usable else None, password)
+    password_ok = await check_password(
+        account.password_hash if account and usable else None, password
+    )
 
     if account is not None and usable and password_ok and account.needs_two_step:
         if password_needs_rehash(account.password_hash or ""):
-            await staff.update_password_hash(session, account.id, hash_password(password))
+            await staff.update_password_hash(
+                session, account.id, await make_password_hash(password)
+            )
         return _two_step(account, lab)
 
     if account is not None and usable and password_ok:
@@ -305,7 +312,7 @@ async def _check_password(
             client=client,
         )
         stored_hash = account.password_hash or ""
-        rehash = hash_password(password) if password_needs_rehash(stored_hash) else None
+        rehash = await make_password_hash(password) if password_needs_rehash(stored_hash) else None
         await staff.record_sign_in(session, account.id, now, rehash)
         await audit.record(
             session,
@@ -779,7 +786,7 @@ async def set_password(lab_slug: str, token: str, password: str, client: ClientI
                 422, "password_is_email", "Choose a password that isn't your email.", "password"
             )
         now = datetime.now(UTC)
-        await staff.activate(session, account.id, hash_password(password))
+        await staff.activate(session, account.id, await make_password_hash(password))
         row.used_at = now
         await audit.record(
             session,
