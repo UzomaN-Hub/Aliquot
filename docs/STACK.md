@@ -58,6 +58,7 @@
 | Custom JWT auth (access + refresh) + RBAC | Login, roles, tenant scoping |
 | Argon2 (argon2-cffi) + SlowAPI | Password hashing, rate limiting |
 | WeasyPrint (+ Jinja2 templates) | Branded PDF result slips; needs Pango on Linux (Dockerfile, CI), so laptops make previews in the API image (decision 041) |
+| Pillow | Rebuilds every uploaded picture (logo, landing background) from its pixels, so nothing hidden in the file is stored; refuses image bombs and broken files (decision 068). Already installed with WeasyPrint |
 | python-barcode | Code 128 barcode labels |
 
 ## 4. Data, cache & background jobs

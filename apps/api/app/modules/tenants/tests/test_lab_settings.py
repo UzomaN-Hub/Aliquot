@@ -17,10 +17,11 @@ from app.modules.delivery.tests.test_reports import (  # shared set-up
     lab,
     people,
 )
+from app.testing import png_size, real_png
 
 __all__ = ["captured", "lab", "people"]  # fixtures used by name below
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64  # the PNG signature is what's checked
+PNG = real_png()  # a genuine picture: uploads are decoded and rebuilt
 S = "/v1/lab/settings"
 
 
@@ -97,7 +98,7 @@ def test_logo_upload_checks_the_file_and_is_public_branding(
     assert branding["logo_version"] == done.json()["logo_version"]
     public = client.get(f"/v1/labs/{slug}/logo")
     assert (public.status_code, public.headers["content-type"]) == (200, "image/png")
-    assert public.content == PNG
+    assert png_size(public.content) == (8, 8)  # the rebuilt picture
 
     removed = client.delete("/v1/lab/logo", headers=manager).json()
     assert removed["has_logo"] is False

@@ -12,10 +12,11 @@ from app.modules.delivery.tests.test_reports import (  # shared set-up
     lab,
     people,
 )
+from app.testing import png_size, real_png
 
 __all__ = ["captured", "lab", "people"]  # fixtures used by name below
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64  # the PNG signature is what's checked
+PNG = real_png()  # a genuine picture: uploads are decoded and rebuilt
 L = "/v1/lab/landing"
 
 
@@ -96,7 +97,8 @@ def test_the_picture_is_checked_and_public(
     assert version
     assert client.get(f"/v1/labs/{slug}/landing").json()["background_version"] == version
     picture = client.get(f"/v1/labs/{slug}/background")
-    assert (picture.status_code, picture.content) == (200, PNG)
+    assert picture.status_code == 200
+    assert png_size(picture.content) == (8, 8)  # the rebuilt picture
     assert picture.headers["x-content-type-options"] == "nosniff"
 
     removed = client.delete(f"{L}/background", headers=manager).json()

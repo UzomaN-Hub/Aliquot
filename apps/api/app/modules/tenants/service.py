@@ -1,5 +1,6 @@
 """Tenants: finding a lab by its public address."""
 
+import asyncio
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -10,7 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import storage
+from app.core import images, storage
 from app.core.db import lab_transaction, transaction
 from app.core.enums import LabStatus, Section
 from app.core.errors import AppError
@@ -370,8 +371,7 @@ async def escalation_minutes(session: AsyncSession, lab_id: UUID) -> int:
 
 # ── The Manager's own lab settings (PAGES 32, decision 046) ──────────────
 MAX_LOGO_BYTES = 300 * 1024
-_PNG = b"\x89PNG\r\n\x1a\n"
-_JPEG = b"\xff\xd8\xff"
+LOGO_MAX_SIDE = 1024  # pixels: sharp on a report and a sign-in page, still small
 _CONTACT_FIELDS = ("legal_name", "address", "phone", "email")
 
 
@@ -478,23 +478,14 @@ async def update_lab_settings(
         return await idempotency.run_once(session, claims, key, fingerprint, action)
 
 
-def _image_type(data: bytes, what: str = "logo") -> str:
-    """PNG or JPEG only, judged by the file's first bytes, never its name. SVG is
-    refused: an SVG can carry script."""
-    if data.startswith(_PNG):
-        return "png"
-    if data.startswith(_JPEG):
-        return "jpg"
-    raise AppError(422, f"{what}_type", f"Upload the {what} as a PNG or JPEG image.", what)
-
-
 async def set_logo(claims: AccessClaims, data: bytes, client: "ClientInfo") -> LabSettingsOut:
     _manager(claims)
     if not data:
         raise AppError(422, "logo_empty", "Choose a logo file.", "logo")
     if len(data) > MAX_LOGO_BYTES:
         raise AppError(422, "logo_too_large", "The logo must be 300 KB or smaller.", "logo")
-    kind = _image_type(data)
+    # Rebuilt from its pixels, off the event loop (decision 068): only that is stored.
+    data, kind = await asyncio.to_thread(images.rebuild, data, "logo", LOGO_MAX_SIDE)
     key = f"labs/{claims.lab_id}/logo/{uuid7()}.{kind}"
     await storage.put(key, data, "image/png" if kind == "png" else "image/jpeg")
     async with lab_transaction(claims.lab_id) as session:
@@ -559,6 +550,7 @@ async def public_logo(slug: str) -> tuple[bytes, str]:
 
 # ── The lab's public landing page (decision 055) ─────────────────────────
 MAX_BACKGROUND_BYTES = 3 * 1024 * 1024
+BACKGROUND_MAX_SIDE = 2560  # pixels: full-screen on a large monitor
 _LANDING_TEXT = ("template", "statement", "about", "mission", "vision")
 
 
@@ -639,7 +631,7 @@ async def set_background(claims: AccessClaims, data: bytes, client: "ClientInfo"
         raise AppError(
             422, "background_too_large", "The picture must be 3 MB or smaller.", "background"
         )
-    kind = _image_type(data, "background")
+    data, kind = await asyncio.to_thread(images.rebuild, data, "background", BACKGROUND_MAX_SIDE)
     key = f"labs/{claims.lab_id}/background/{uuid7()}.{kind}"
     await storage.put(key, data, "image/png" if kind == "png" else "image/jpeg")
     return await _set_background_key(claims, key, client, size=len(data))
