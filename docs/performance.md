@@ -56,7 +56,20 @@ The numbers behind TESTING.md §9. Each section says where its numbers came from
 | Slowest | 484 ms | |
 
 ## Login storm: 10,000 sign-ins in 60 seconds (decisions 065, 067)
-**First run, 19 Dec 2026: failed.** 2,643 attempts timed out after 30 s, only 174 got a clean 429, and colleagues' screens stalled. Argon2 was running on the event loop with no limit on waiting checks. Fixed in decision 067; the rerun's numbers go here.
+**First run, 19 Dec 2026: failed.** 2,643 attempts timed out after 30 s, only 174 got a clean 429, and colleagues' screens stalled. Argon2 was running on the event loop with no limit on waiting checks. Fixed in decision 067.
+
+**After the fix, 19 Dec 2026: passed.** Same storm, 100,000-sample dataset, 40 signed-in colleagues working throughout.
+
+| Measure | Before (067) | After |
+|---|---|---|
+| Attempts that hung or crashed | 2,643 | **0** |
+| Clean 429 refusals | 174 | **9,064** |
+| Signed in | 342 | 452 |
+| Slowest answer | 55.7 s | **2.9 s** (refusals come within the 2 s wait) |
+| Colleagues | stalled | p95 < 1 s, no failures |
+| Sessions in the database vs. successful sign-ins | – | **452 = 452**: no partial sessions |
+
+**Scaling plan:** one API process served about 7.5 sign-ins a second on a shared 4-core runner (452 in 60 s, while also serving colleagues). 10,000 sign-ins in a minute (about 167 a second) would need roughly 20–25 such processes. A real lab never needs that; the rate limits and load shedding are the defence when an attacker tries.
 
 ## Still to record
 Load, stress, spike, login storm, soak and live updates (k6); worker throughput; Lighthouse; bundle sizes.
