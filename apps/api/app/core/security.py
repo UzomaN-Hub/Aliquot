@@ -1,7 +1,13 @@
 """Passwords, access tokens and refresh tokens (ARCHITECTURE.md §9, decision 013)."""
 
+import asyncio
 import hashlib
+import os
 import secrets
+import weakref
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -11,6 +17,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 from app.core.config import get_settings
+from app.core.errors import AppError
 
 # ── Passwords: Argon2id ──────────────────────────────────────────────────
 # Deliberately slow (about 50 to 100 ms) so a stolen hash is expensive to crack.
@@ -30,6 +37,62 @@ def verify_password(password_hash: str | None, password: str) -> bool:
         return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
     except (VerificationError, InvalidHashError):
         return False
+
+
+# ── Password checks under load (decision 067) ─────────────────────────────
+# Argon2 is slow on purpose, so it must never run on the event loop (it would freeze
+# every other request) and only a few may run at once. A storm of sign-ins then gets
+# quick, clean 429s instead of queueing for half a minute and starving colleagues.
+PASSWORD_SLOTS = max(os.cpu_count() or 2, 2)  # about one Argon2 check per CPU core
+PASSWORD_SLOT_WAIT_SECONDS = 2.0
+_slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = (
+    weakref.WeakKeyDictionary()
+)
+_holding_slot: ContextVar[bool] = ContextVar("holding_password_slot", default=False)
+
+
+def sign_in_busy() -> AppError:
+    return AppError(
+        429,
+        "sign_in_busy",
+        "Many people are signing in right now. Try again in a few seconds.",
+    )
+
+
+@asynccontextmanager
+async def password_slot() -> AsyncIterator[None]:
+    """One of the few places for a password check. Take it BEFORE opening a database
+    transaction, so waiting requests hold no connection. Waits at most 2 s, then
+    refuses with a 429. Re-entrant: inside it, the helpers below don't ask again."""
+    if _holding_slot.get():
+        yield
+        return
+    loop = asyncio.get_running_loop()
+    slots = _slots.get(loop)
+    if slots is None:  # one per event loop (tests run several)
+        slots = _slots[loop] = asyncio.Semaphore(PASSWORD_SLOTS)
+    try:
+        await asyncio.wait_for(slots.acquire(), PASSWORD_SLOT_WAIT_SECONDS)
+    except TimeoutError:
+        raise sign_in_busy() from None
+    token = _holding_slot.set(True)
+    try:
+        yield
+    finally:
+        _holding_slot.reset(token)
+        slots.release()
+
+
+async def check_password(password_hash: str | None, password: str) -> bool:
+    """`verify_password`, on a worker thread, within a password slot."""
+    async with password_slot():
+        return await asyncio.to_thread(verify_password, password_hash, password)
+
+
+async def make_password_hash(password: str) -> str:
+    """`hash_password`, on a worker thread, within a password slot."""
+    async with password_slot():
+        return await asyncio.to_thread(hash_password, password)
 
 
 def password_needs_rehash(password_hash: str) -> bool:

@@ -1,6 +1,6 @@
 # Legal documents
 
-Drafts for review by Uzoma's lawyer (Stage 17). Corrections come back from the review; the published versions then appear on the website and in the app.
+Adopted as drafted (decision 066). They appear on the website and in the app. A legal review comes before any real launch; the questions it should answer are below.
 
 | Document | For | Shown where |
 |---|---|---|
@@ -15,7 +15,7 @@ Drafts for review by Uzoma's lawyer (Stage 17). Corrections come back from the r
 | [Data Retention and Deletion Policy](data-retention-policy.md) | Laboratories, the regulator | Website |
 | [Security and Breach Response Policy](security-and-breach-response.md) | Laboratories, the regulator | Website |
 
-## Questions for the lawyer
+## Questions for a legal review (before a real launch)
 1. Must Aliquot register with the **Nigeria Data Protection Commission** as a data processor (or a "data controller/processor of major importance"), and is a Data Protection Officer or a compliance audit filing required?
 2. Should Aliquot be a **registered company (CAC)** before signing laboratories? (Meta's business verification for automatic WhatsApp messaging also needs registration documents.)
 3. **Retention:** what minimum period must Nigerian medical laboratories keep test records (the `[minimum X years]` in the retention policy)?

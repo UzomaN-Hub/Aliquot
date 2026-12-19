@@ -41,5 +41,35 @@ The numbers behind TESTING.md §9. Each section says where its numbers came from
 **Fixed along the way (migration 0032):** bench Home went from 69.4 ms (a whole-table read) to 1.0 ms; the barcode scan's whole-table read became 0.1 ms.
 **Watching:** patient search by name (21.2 ms with 10,000 patients in one lab) is the slowest query; trigram search grows with the patient list.
 
+## Load: 200 staff for 30 minutes (decision 065)
+**Run:** 19 Dec 2026, Actions → Load tests → `load`, on the full dataset above. One API process (as on Render), Redis on, k6 on the same 4-core runner.
+- **Staff:** 6 Lab Scientists, 2 Chief Scientists and 2 Front Desk per lab, across 20 labs.
+- **Work:** entering results, verifying and releasing, searching and opening patients, with pauses to think.
+
+| Measure | Result | Budget |
+|---|---|---|
+| Requests | 89,242 (44.7 a second) | |
+| Failed | 0.001% (1 request) | < 0.1% |
+| Median | 36 ms | |
+| p95 | **132 ms** | < 200 ms |
+| p99 | 218 ms | |
+| Slowest | 484 ms | |
+
+## Login storm: 10,000 sign-ins in 60 seconds (decisions 065, 067)
+**First run, 19 Dec 2026: failed.** 2,643 attempts timed out after 30 s, only 174 got a clean 429, and colleagues' screens stalled. Argon2 was running on the event loop with no limit on waiting checks. Fixed in decision 067.
+
+**After the fix, 19 Dec 2026: passed.** Same storm, 100,000-sample dataset, 40 signed-in colleagues working throughout.
+
+| Measure | Before (067) | After |
+|---|---|---|
+| Attempts that hung or crashed | 2,643 | **0** |
+| Clean 429 refusals | 174 | **9,064** |
+| Signed in | 342 | 452 |
+| Slowest answer | 55.7 s | **2.9 s** (refusals come within the 2 s wait) |
+| Colleagues | stalled | p95 < 1 s, no failures |
+| Sessions in the database vs. successful sign-ins | – | **452 = 452**: no partial sessions |
+
+**Scaling plan:** one API process served about 7.5 sign-ins a second on a shared 4-core runner (452 in 60 s, while also serving colleagues). 10,000 sign-ins in a minute (about 167 a second) would need roughly 20–25 such processes. A real lab never needs that; the rate limits and load shedding are the defence when an attacker tries.
+
 ## Still to record
 Load, stress, spike, login storm, soak and live updates (k6); worker throughput; Lighthouse; bundle sizes.
