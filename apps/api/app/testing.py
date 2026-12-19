@@ -139,3 +139,25 @@ def enable_sections(db: Connection, lab_id: UUID, *sections: str) -> None:
             text("INSERT INTO lab_sections (lab_id, section) VALUES (:l, :s)"),
             {"l": lab_id, "s": section},
         )
+
+
+def real_png(width: int = 8, height: int = 8) -> bytes:
+    """A genuine PNG (uploads are decoded and rebuilt, decision 068)."""
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (40, 90, 160)).save(out, "PNG")
+    return out.getvalue()
+
+
+def png_size(data: bytes) -> tuple[int, int]:
+    """The width and height of PNG bytes; fails if they aren't a readable PNG."""
+    import io
+
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data), formats=["PNG"]) as picture:
+        picture.load()
+        return picture.size
