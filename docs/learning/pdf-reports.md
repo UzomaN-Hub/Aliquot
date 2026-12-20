@@ -2,7 +2,7 @@
 
 **Where it's used:**
 - `apps/api/app/modules/delivery/` (`service.py` makes and opens reports, `pdf.py` renders, `templates/report.html`, `fonts/`);
-- `apps/api/app/core/storage.py` (local folder or Cloudflare R2);
+- `apps/api/app/core/storage.py` (local folder, or any S3-compatible bucket: Supabase Storage now, Cloudflare R2 later);
 - `apps/api/app/scripts/report_preview.py` (a fictional report, to look at the design);
 - `apps/web/src/features/delivery/` (the report list and the in-app viewer).
 
@@ -42,7 +42,9 @@ The PDF embeds the same fonts as the app, so a printed 0 never looks like an O. 
 
 An amendment never overwrites: it makes **version 2**, marked "Amended report", and version 1 stays.
 
-## 5. Object storage: R2
+## 5. Object storage: S3-compatible (Supabase now, R2 later)
+**Update (decision 069):** R2 needs a card Cloudflare accepts, so the showcase uses **Supabase Storage**, which speaks the same S3 language. The code takes an endpoint and region (`S3_ENDPOINT_URL`, `S3_REGION`), so switching to R2 later is a settings change. Path-style addresses (`endpoint/bucket/key`) work on both.
+
 PDFs don't belong in the database. Big files make backups slow and the database expensive. **Object storage** is a huge folder in the cloud, where you put and get files by **key**: `labs/<lab>/reports/<sample>/v1-<event>.pdf`.
 
 **Cloudflare R2** speaks the same language (API) as Amazon S3, so we use **boto3**, the standard S3 library, pointed at R2. Unlike S3, R2 doesn't charge when files are downloaded.

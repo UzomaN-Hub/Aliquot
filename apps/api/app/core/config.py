@@ -57,14 +57,16 @@ class Settings(BaseSettings):
     sentry_dsn: SecretStr | None = None
     sentry_traces_rate: float = Field(default=0.1, ge=0.0, le=1.0)
 
-    # Where PDFs and logos are kept (decision 041). Locally a folder on disk; deployed,
-    # a private Cloudflare R2 bucket reached with an S3-style key pair.
-    storage_backend: Literal["local", "r2"] = "local"
+    # Where PDFs and pictures are kept (decisions 041, 069). Locally a folder on disk;
+    # deployed, a private bucket on any S3-compatible store: Supabase Storage for the
+    # showcase, Cloudflare R2 once funded. Only the endpoint and region differ.
+    storage_backend: Literal["local", "s3"] = "local"
     storage_dir: str = ".storage"
-    r2_account_id: str | None = None
-    r2_bucket: str | None = None
-    r2_access_key_id: SecretStr | None = None
-    r2_secret_access_key: SecretStr | None = None
+    s3_endpoint_url: str | None = None  # e.g. https://<ref>.storage.supabase.co/storage/v1/s3
+    s3_region: str = "auto"  # Supabase: the project's region; R2: auto
+    s3_bucket: str | None = None
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
 
     # Set by Render on every deploy; /health reports it so the deploy workflow can
     # tell when the new version is live. The repo is public, so this reveals nothing.
@@ -94,17 +96,25 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def _r2_complete(self) -> "Settings":
-        # A server's own disk is wiped on every deploy: production reports must be in R2.
-        if self.environment == "production" and self.storage_backend != "r2":
-            raise ValueError("Production needs STORAGE_BACKEND=r2 (decision 041)")
-        if self.storage_backend == "r2" and not all(
-            (self.r2_account_id, self.r2_bucket, self.r2_access_key_id, self.r2_secret_access_key)
-        ):
-            raise ValueError(
-                "STORAGE_BACKEND=r2 needs R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID "
-                "and R2_SECRET_ACCESS_KEY"
-            )
+    def _storage_complete(self) -> "Settings":
+        # A server's own disk is wiped on every deploy: production files must be in S3.
+        if self.environment == "production" and self.storage_backend != "s3":
+            raise ValueError("Production needs STORAGE_BACKEND=s3 (decision 069)")
+        if self.storage_backend == "s3":
+            if not all(
+                (
+                    self.s3_endpoint_url,
+                    self.s3_bucket,
+                    self.s3_access_key_id,
+                    self.s3_secret_access_key,
+                )
+            ):
+                raise ValueError(
+                    "STORAGE_BACKEND=s3 needs S3_ENDPOINT_URL, S3_BUCKET, S3_ACCESS_KEY_ID "
+                    "and S3_SECRET_ACCESS_KEY"
+                )
+            if not (self.s3_endpoint_url or "").startswith("https://"):
+                raise ValueError("S3_ENDPOINT_URL must start with https://")
         return self
 
     @field_validator("jwt_secret")
