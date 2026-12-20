@@ -170,7 +170,7 @@ export async function withLabToken<T>(
   }
 }
 
-/** While someone is working, tell the server so 15 quiet minutes are measured from
+/** While someone is working, tell the server so 5 quiet minutes are measured from
  *  their last action, not their last save (decision 030). */
 export const pingSession = (lab: string) =>
   withLabToken(lab, (token) => apiRequest("/auth/me", null, { accessToken: token }));

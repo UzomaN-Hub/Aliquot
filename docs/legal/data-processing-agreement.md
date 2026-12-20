@@ -47,7 +47,7 @@ We maintain at least the measures described in the [Security and breach response
 - **isolation between labs** enforced by the database itself (row-level security on every lab table), so one lab can never read another's data;
 - encryption in transit (TLS) and at rest;
 - two-step sign-in for Managers and Chief Scientists;
-- sessions that end after 15 minutes of inactivity and when the lab is closed in every tab;
+- sessions that end after 5 minutes of inactivity and when the lab is closed in every tab;
 - tokens, passwords and patient links stored only as one-way hashes;
 - an append-only audit log of every change, written with the change itself;
 - results that are never overwritten: corrections are new versions with a reason;

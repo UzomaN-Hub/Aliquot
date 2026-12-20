@@ -6,7 +6,7 @@
 The session lives in a **cookie** the browser holds. Every tab of the same browser shares it, so opening a copied address in a new tab finds you signed in, the same as Gmail. The address itself carries no secret: in another browser or a private window it goes to the sign-in page. Test: `e2e/lab-session-safety.spec.ts`, "a copied link opens nothing in another browser".
 
 ## Three rules for shared lab computers
-1. **15 quiet minutes sign out.** Enforced twice:
+1. **5 quiet minutes sign out** (decision 070; it was 15). When a tab comes back, the time is checked *before* a mouse movement counts, so a sleeping laptop can't keep yesterday's screen readable. Enforced twice:
    - **Server:** every request checks `last_used_at` and refuses (and revokes) a session idle too long (`require_live_session` in `apps/api/app/modules/auth/service.py`). Activity is written at most once a minute, so busy screens don't hammer the database.
    - **Browser:** `useIdleTimeout` (`apps/web/src/lib/auth/use-idle-timeout.ts`) watches keys, clicks, scrolling and touches. A minute before the end, `IdleWarning` offers "Stay signed in". While someone types without saving, it pings the server every few minutes so the server agrees they're active.
 2. **Closing the browser signs out.** A cookie without `Max-Age`/`Expires` is a **session cookie**: the browser drops it when it closes. The server's 7-day cap still stands.
@@ -30,7 +30,7 @@ After a sign-out, two parts of the app redirected at once: the sign-out code ("g
 Each tab writes "last activity" (a timestamp) to `localStorage` key `aliquot-activity:lab:<slug>`. Every tab reads the newest value, so working in tab A keeps tab B alive. Without the shared clock, tab B would time out and sign A out too.
 
 ## Tests
-- API: `test_fifteen_idle_minutes_end_the_session_refresh_included`, `test_working_keeps_the_session_alive`, `test_activity_is_written_at_most_once_a_minute`, the cookie tests (lab and console).
+- API: `test_five_idle_minutes_end_the_session_refresh_included`, `test_working_keeps_the_session_alive`, `test_activity_is_written_at_most_once_a_minute`, the cookie tests (lab and console).
 - Web: `src/lib/auth/session-safety.test.tsx` (warning, one sign-out, other tabs' activity, keep-alive, Stay signed in, own messages ignored, labs separate).
 - Web: the same file, "closing every tab signs out" (no answer, another tab answers, another lab doesn't count, reload, stale stamp).
 - Browser: `e2e/lab-session-safety.spec.ts` (copied link, all tabs, idle with reason, nothing typed survives sign-out, reopening from History, the short menu).

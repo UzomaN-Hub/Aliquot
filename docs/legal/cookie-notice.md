@@ -9,7 +9,7 @@ A cookie is a small piece of text a website asks your browser to keep, so it can
 ## Cookies we use
 | Name | What it does | How long |
 |---|---|---|
-| `__Secure-refresh-<lab address>` (laboratory staff) | Keeps you signed in to your laboratory. It can't be read by the page's scripts (HttpOnly), is sent only to our sign-in addresses, and only over a secure connection. | Until you close the browser, sign out, or are inactive for 15 minutes; never longer than 7 days |
+| `__Secure-refresh-<lab address>` (laboratory staff) | Keeps you signed in to your laboratory. It can't be read by the page's scripts (HttpOnly), is sent only to our sign-in addresses, and only over a secure connection. | Until you close the browser, sign out, or are inactive for 5 minutes; never longer than 7 days |
 | `__Secure-refresh-console` (platform staff) | The same, for the platform console | The same |
 
 ## Storage in your browser (not cookies)

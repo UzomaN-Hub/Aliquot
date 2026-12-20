@@ -579,7 +579,7 @@ ACTIVITY_RECORD_EVERY = timedelta(minutes=1)
 
 
 def _expired(row: AuthSession, now: datetime) -> bool:
-    """Past the 7-day cap, or idle longer than the limit (15 minutes, decision 030)."""
+    """Past the 7-day cap, or idle longer than the limit (5 minutes, decision 070)."""
     idle_limit = timedelta(minutes=get_settings().session_idle_minutes)
     return now >= row.expires_at or now - row.last_used_at > idle_limit
 

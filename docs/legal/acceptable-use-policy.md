@@ -6,7 +6,7 @@ This policy applies to every person who uses Aliquot through a laboratory's acco
 
 ## You must
 1. **Use your own account only.** Never share your password, your authenticator app, or your recovery codes. Never sign in for someone else.
-2. **Lock or sign out** when you leave a computer. The system signs you out after 15 minutes without activity, but don't rely on that.
+2. **Lock or sign out** when you leave a computer. The system signs you out after 5 minutes without activity, but don't rely on that.
 3. **Look only at what you need for your work.** Every opening of a patient's record, report or statement can be traced to you.
 4. **Record honestly.** Enter results and actions as they happened. Corrections are new versions with a reason, never a hidden change.
 5. **Send results only to the right person.** Check the patient's number before sending a result link, and send it only to the patient's own phone.

@@ -44,8 +44,8 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr
     access_token_minutes: int = 15
     refresh_token_days: int = 7
-    # Shared lab computers (decision 030): 15 quiet minutes and you're signed out.
-    session_idle_minutes: int = 15
+    # Shared lab computers: 5 quiet minutes and you're signed out (decision 070; was 15).
+    session_idle_minutes: int = 5
 
     # Sign-in rate limits (decision 026). Without Redis, the limits are counted in the
     # database instead, so they never switch off.

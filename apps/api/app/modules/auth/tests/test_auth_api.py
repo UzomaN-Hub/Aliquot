@@ -264,13 +264,13 @@ def test_a_token_is_tied_to_the_person_its_session_belongs_to(
     assert response.json()["code"] == "session_ended"
 
 
-# ── Shared computers: 15 idle minutes, browser close (decision 030) ───────
-def test_fifteen_idle_minutes_end_the_session_refresh_included(
+# ── Shared computers: 5 idle minutes (decision 070), browser close (030) ───
+def test_five_idle_minutes_end_the_session_refresh_included(
     client: TestClient, db: Connection, lab: UUID
 ) -> None:
     signed_in = _sign_in(client)
     me = {"Authorization": f"Bearer {signed_in.json()['access_token']}"}
-    db.execute(text("UPDATE sessions SET last_used_at = now() - interval '16 minutes'"))
+    db.execute(text("UPDATE sessions SET last_used_at = now() - interval '6 minutes'"))
 
     response = client.get("/v1/auth/me", headers=me)
 
@@ -281,7 +281,7 @@ def test_fifteen_idle_minutes_end_the_session_refresh_included(
 
 def test_working_keeps_the_session_alive(client: TestClient, db: Connection, lab: UUID) -> None:
     me = {"Authorization": f"Bearer {_sign_in(client).json()['access_token']}"}
-    db.execute(text("UPDATE sessions SET last_used_at = now() - interval '14 minutes'"))
+    db.execute(text("UPDATE sessions SET last_used_at = now() - interval '4 minutes'"))
 
     assert client.get("/v1/auth/me", headers=me).status_code == 200
 
