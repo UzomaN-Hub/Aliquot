@@ -14,7 +14,7 @@
 | Worker + Beat (Celery) | Render, Frankfurt | Alerts, escalation timers, PDFs, WhatsApp/SMS/email, scheduled sweeps |
 | Redis | Render Key Value, Frankfurt | Job broker, cache, rate limits, live-update fan-out |
 | Postgres | Supabase Pro, Frankfurt (eu-central) | All data, RLS tenant isolation |
-| Object storage | Cloudflare R2 | PDFs and logos (private, short-lived signed URLs) |
+| Object storage | Any S3-compatible bucket: Supabase Storage for the showcase, Cloudflare R2 once funded (decision 069) | PDFs and pictures, in a private bucket, read back only through the API |
 
 **Region:** API, worker, Redis and database sit in the same Frankfurt region, the closest option to Nigeria among these providers. Database round trips stay around 1–2 ms instead of crossing an ocean on every query.
 
@@ -138,7 +138,7 @@ Every query used by a screen is checked with `EXPLAIN ANALYZE` against the 1M-ro
 - Platform (super-admin) endpoints use a separate router and database role with no grants on clinical tables.
 
 **Data**
-- TLS everywhere, HSTS, encryption at rest (Supabase, R2).
+- TLS everywhere, HSTS, encryption at rest (Supabase database and storage; R2 later).
 - Patient result links: 128-bit random token, stored hashed, expiring, with last-4-digits check and lockout after 5 failures.
 - No patient data in URLs, logs or Sentry (PII scrubbing on).
 - Files only through short-lived signed URLs (5 min).

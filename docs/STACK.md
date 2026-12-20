@@ -68,7 +68,7 @@
 | PostgreSQL on Supabase (Pro) | Main database, used as plain Postgres via SQLAlchemy (portable to RDS/Neon). RLS for tenant isolation |
 | Redis (Render Key Value) | Cache and Celery broker |
 | Celery + Celery Beat | Background jobs (alerts, PDFs, messages) and scheduled jobs (TAT checks, escalations) |
-| Cloudflare R2 (via boto3) | File storage for PDFs, logos, uploads (S3-compatible, no egress fees); a local folder in development |
+| S3-compatible storage (via boto3) | File storage for PDFs, logos and pictures in a private bucket. **Supabase Storage** for the showcase (free, no card); **Cloudflare R2** once funded (no egress fees). Same code, different settings (decision 069); a local folder in development |
 
 ## 5. Messaging & automation
 

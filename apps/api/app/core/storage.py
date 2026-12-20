@@ -2,7 +2,8 @@
 
 Two backends behind one interface:
 - `local`: a folder on disk (`STORAGE_DIR`), for the laptop and tests;
-- `r2`: a private Cloudflare R2 bucket, through boto3's S3 client (R2 speaks the S3 API).
+- `s3`: a private bucket on any S3-compatible store, through boto3's S3 client:
+  Supabase Storage for the showcase, Cloudflare R2 once funded (decision 069).
 
 Nothing here is public. Files are read back through the API, which checks who is asking
 first; there are no public bucket URLs. Keys are made by our code, never by a user,
@@ -33,16 +34,16 @@ def _checked(key: str) -> str:
 
 async def put(key: str, data: bytes, content_type: str) -> None:
     key = _checked(key)
-    if get_settings().storage_backend == "r2":
-        await asyncio.to_thread(_r2_put, key, data, content_type)
+    if get_settings().storage_backend == "s3":
+        await asyncio.to_thread(_s3_put, key, data, content_type)
     else:
         await asyncio.to_thread(_local_put, key, data)
 
 
 async def get(key: str) -> bytes:
     key = _checked(key)
-    if get_settings().storage_backend == "r2":
-        return await asyncio.to_thread(_r2_get, key)
+    if get_settings().storage_backend == "s3":
+        return await asyncio.to_thread(_s3_get, key)
     return await asyncio.to_thread(_local_get, key)
 
 
@@ -66,37 +67,43 @@ def _local_get(key: str) -> bytes:
         raise StorageError("File not found in storage") from error
 
 
-# ── Cloudflare R2 ────────────────────────────────────────────────────────
+# ── S3-compatible bucket (Supabase Storage now, Cloudflare R2 later) ──────
 @lru_cache
-def _r2() -> Any:
+def _s3() -> Any:
     import boto3
     from botocore.config import Config
 
     settings = get_settings()
-    if settings.r2_access_key_id is None or settings.r2_secret_access_key is None:
-        raise StorageError("R2 keys are not set")  # settings refuse this at start-up
+    if settings.s3_access_key_id is None or settings.s3_secret_access_key is None:
+        raise StorageError("S3 keys are not set")  # settings refuse this at start-up
     return boto3.client(
         "s3",
-        endpoint_url=f"https://{settings.r2_account_id}.r2.cloudflarestorage.com",
-        aws_access_key_id=settings.r2_access_key_id.get_secret_value(),
-        aws_secret_access_key=settings.r2_secret_access_key.get_secret_value(),
-        region_name="auto",
-        config=Config(connect_timeout=5, read_timeout=20, retries={"max_attempts": 3}),
+        endpoint_url=settings.s3_endpoint_url,
+        aws_access_key_id=settings.s3_access_key_id.get_secret_value(),
+        aws_secret_access_key=settings.s3_secret_access_key.get_secret_value(),
+        region_name=settings.s3_region,
+        config=Config(
+            connect_timeout=5,
+            read_timeout=20,
+            retries={"max_attempts": 3},
+            # endpoint/bucket/key addresses: Supabase needs them, R2 accepts them.
+            s3={"addressing_style": "path"},
+        ),
     )
 
 
-def _r2_put(key: str, data: bytes, content_type: str) -> None:
+def _s3_put(key: str, data: bytes, content_type: str) -> None:
     try:
-        _r2().put_object(
-            Bucket=get_settings().r2_bucket, Key=key, Body=data, ContentType=content_type
+        _s3().put_object(
+            Bucket=get_settings().s3_bucket, Key=key, Body=data, ContentType=content_type
         )
     except Exception as error:
         raise StorageError("File storage not reachable") from error
 
 
-def _r2_get(key: str) -> bytes:
+def _s3_get(key: str) -> bytes:
     try:
-        response = _r2().get_object(Bucket=get_settings().r2_bucket, Key=key)
+        response = _s3().get_object(Bucket=get_settings().s3_bucket, Key=key)
         body: bytes = response["Body"].read()
     except Exception as error:
         raise StorageError("File not found or storage not reachable") from error
