@@ -16,6 +16,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { toApiError } from "@/lib/api/client";
 import { announce } from "@/lib/auth/session-sync";
 import { useSessionStore } from "@/stores/session";
+import { IDLE_LIMIT_MINUTES } from "@/lib/auth/use-idle-timeout";
 
 import { signIn, verifyCode, verifyRecoveryCode, type Verified } from "../api";
 import {
@@ -482,7 +483,7 @@ function RecoveryStep({
 function SignedOutNotice() {
   const reason = useSearchParams().get("signed_out");
   const text: Record<string, string> = {
-    idle: "You were signed out after 15 minutes without activity, to keep patient data safe on this computer.",
+    idle: `You were signed out after ${IDLE_LIMIT_MINUTES} minutes without activity, to keep patient data safe on this computer.`,
     elsewhere: "You were signed out in another tab.",
     ended: "Your session has ended. Sign in again.",
   };

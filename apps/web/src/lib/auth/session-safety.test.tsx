@@ -6,7 +6,7 @@ import { keepPresence, stillOpen } from "./open-tabs";
 import { announce, openAuthChannel, recordActivity, type AuthMessage } from "./session-sync";
 import { IDLE_LIMIT_MS, useIdleTimeout } from "./use-idle-timeout";
 
-describe("useIdleTimeout (decision 030)", () => {
+describe("useIdleTimeout (decisions 030, 070)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.localStorage.clear();
@@ -20,10 +20,11 @@ describe("useIdleTimeout (decision 030)", () => {
     return { onIdle, keepAlive, hook };
   }
 
-  it("warns in the last minute, then signs out once at 15 minutes", () => {
+  it("warns in the last minute, then signs out once at 5 minutes (decision 070)", () => {
     const { onIdle, hook } = setup();
+    expect(IDLE_LIMIT_MS).toBe(5 * 60_000);
 
-    act(() => void vi.advanceTimersByTime(14 * 60_000 + 1_000));
+    act(() => void vi.advanceTimersByTime(IDLE_LIMIT_MS - 59_000));
     expect(hook.result.current.secondsLeft).toBeLessThanOrEqual(60);
     expect(onIdle).not.toHaveBeenCalled();
 
@@ -33,11 +34,36 @@ describe("useIdleTimeout (decision 030)", () => {
     expect(onIdle).toHaveBeenCalledTimes(1);
   });
 
+  // A sleeping laptop or frozen background tab: time passes, the 1-second clock doesn't.
+  it("coming back too late signs out; the first movement doesn't count (decision 070)", () => {
+    const { onIdle, keepAlive } = setup();
+    act(() => void vi.setSystemTime(Date.now() + IDLE_LIMIT_MS + 60_000)); // no ticks ran
+    act(() => void window.dispatchEvent(new MouseEvent("mousemove")));
+    expect(onIdle).toHaveBeenCalledTimes(1);
+    expect(keepAlive).not.toHaveBeenCalled(); // the movement wasn't treated as activity
+  });
+
+  it("showing the tab again checks the clock at once (decision 070)", () => {
+    const { onIdle } = setup();
+    act(() => void vi.setSystemTime(Date.now() + IDLE_LIMIT_MS + 1_000));
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it("coming back in time carries on as normal", () => {
+    const { onIdle } = setup();
+    act(() => void vi.setSystemTime(Date.now() + IDLE_LIMIT_MS - 90_000));
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    act(() => void window.dispatchEvent(new MouseEvent("mousemove")));
+    act(() => void vi.advanceTimersByTime(IDLE_LIMIT_MS - 60_000));
+    expect(onIdle).not.toHaveBeenCalled();
+  });
+
   it("activity in another tab of the same lab counts", () => {
     const { onIdle } = setup();
-    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    act(() => void vi.advanceTimersByTime(3 * 60_000));
     recordActivity("lab:tavnit"); // what another tab writes when someone types there
-    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    act(() => void vi.advanceTimersByTime(3 * 60_000));
     expect(onIdle).not.toHaveBeenCalled();
   });
 
@@ -62,7 +88,7 @@ describe("useIdleTimeout (decision 030)", () => {
 
     expect(hook.result.current.secondsLeft).toBeNull();
     expect(keepAlive).toHaveBeenCalled();
-    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    act(() => void vi.advanceTimersByTime(IDLE_LIMIT_MS - 90_000)); // well inside the new limit
     expect(onIdle).not.toHaveBeenCalled();
   });
 });

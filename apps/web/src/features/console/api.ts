@@ -308,6 +308,6 @@ export function confirmNewAuthenticator(challenge: string, code: string, idempot
   );
 }
 
-/** While someone is working, tell the server (15-minute idle limit, decision 030). */
+/** While someone is working, tell the server (5-minute idle limit, decision 070). */
 export const pingConsole = () =>
   withToken((token) => apiRequest("/platform/auth/me", null, { accessToken: token }));

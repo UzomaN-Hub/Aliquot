@@ -11,7 +11,7 @@ Every laboratory's records carry its identity, and the database itself refuses t
 ### Access
 - Every person has their own account, with a role that limits what they can see and do (Front Desk, Lab Scientist, Chief Scientist, Manager).
 - Managers and Chief Scientists must use two-step sign-in with an authenticator app. Repeated wrong passwords or codes lock sign-in for a time.
-- Sessions end after 15 minutes without activity, when every tab of the laboratory is closed, and when the browser closes. Signing out in one tab signs out every tab.
+- Sessions end after 5 minutes without activity, when every tab of the laboratory is closed, and when the browser closes. Signing out in one tab signs out every tab.
 - **Platform staff cannot see clinical data.** The platform console is separated from laboratory data by design and by database permissions.
 
 ### Data in transit and at rest
