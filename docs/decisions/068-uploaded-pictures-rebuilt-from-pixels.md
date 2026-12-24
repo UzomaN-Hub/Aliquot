@@ -36,3 +36,4 @@ Only the rebuilt file is stored and served. It is still served with `nosniff` an
   - big pictures are shrunk.
   The lab-settings and landing tests upload real pictures and check that the served file is the rebuilt one.
 - Any future upload (e.g. a signature image) must go through `rebuild`, or a decision of its own for non-picture files.
+- **Advisory GHSA-rr9w-vmjp-9cg9** (24 Dec 2026). Pillow ≤ 13.0.0 can crash when ImageMath divides values from a crafted TIFF, and no fixed version exists yet. Aliquot uses neither ImageMath nor TIFF: the first-bytes check refuses TIFF, and Pillow is told to decode only PNG and JPEG (tested). pip-audit sets aside this one id, with the reason in `security.yml`. Remove the exception when Dependabot brings a patched Pillow.

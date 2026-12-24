@@ -86,3 +86,15 @@ def test_an_image_bomb_is_refused_before_it_is_decoded() -> None:
 def test_big_pictures_are_shrunk_to_the_limit() -> None:
     rebuilt, _ = images.rebuild(_png((4000, 1000)), "background", 2560)
     assert Image.open(io.BytesIO(rebuilt)).size == (2560, 640)
+
+
+def test_a_tiff_is_refused_before_pillow_opens_it() -> None:
+    """GHSA-rr9w-vmjp-9cg9 (Pillow, crafted TIFF + ImageMath) can't reach us: a TIFF
+    never gets past the first-bytes check, and Pillow decodes only PNG or JPEG."""
+    out = io.BytesIO()
+    Image.new("I", (4, 4), -(2**31)).save(out, "TIFF")  # mode I, INT32_MIN pixels
+    tiff = out.getvalue()
+    assert tiff[:2] in (b"II", b"MM")  # a real TIFF header
+    assert _refused(tiff) == "logo_type"
+    # Even a TIFF behind a PNG signature is never decoded as TIFF.
+    assert _refused(images._PNG + tiff) == "logo_unreadable"

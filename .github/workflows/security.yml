@@ -55,11 +55,17 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.9"
+      # One advisory is set aside, by its exact id, with the reason (decision 068):
+      # GHSA-rr9w-vmjp-9cg9 (Pillow <= 13.0.0, no fixed version yet) needs Pillow's
+      # ImageMath on a crafted TIFF. Aliquot never uses ImageMath and never decodes
+      # TIFF: uploads must be PNG or JPEG by their first bytes, and Pillow is told to
+      # decode only those (core/tests/test_images.py proves a TIFF is refused).
+      # Remove this when Dependabot brings a patched Pillow. Everything else still fails.
       - name: Python packages the API ships with
         working-directory: apps/api
         run: |
           uv export --locked --no-dev --format requirements-txt -o /tmp/requirements.txt
-          uvx pip-audit==2.9.0 -r /tmp/requirements.txt --require-hashes --disable-pip --strict
+          uvx pip-audit==2.9.0 -r /tmp/requirements.txt --require-hashes --disable-pip --strict --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Install pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
