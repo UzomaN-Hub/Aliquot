@@ -65,7 +65,8 @@ def _test_id(client: TestClient, headers: dict[str, str], code: str) -> str:
 
 
 def _param(detail: dict[str, Any], code: str) -> dict[str, Any]:
-    return next(p for p in detail["parameters"] if p["code"] == code)
+    found: dict[str, Any] = next(p for p in detail["parameters"] if p["code"] == code)
+    return found
 
 
 # ── The defaults themselves (a guard for anyone editing defaults.py) ─────

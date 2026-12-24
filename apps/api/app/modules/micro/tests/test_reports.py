@@ -108,7 +108,7 @@ def test_an_amendment_is_a_new_version_with_its_reason(
     _send(client, "POST", _url(micro, "release"), micro["chief"])
     _work(lab)
     url = f"/v1/micro/samples/{micro['sample']}/tests/{micro['test']}/amend"
-    corrected = work | {"comment": "Ciprofloxacin re-read on a fresh plate."}
+    corrected: dict[str, Any] = {**work, "comment": "Ciprofloxacin re-read on a fresh plate."}
     corrected["isolates"][0]["susceptibilities"][1]["result"] = "S"
 
     assert (
