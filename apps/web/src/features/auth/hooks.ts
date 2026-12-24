@@ -18,13 +18,15 @@ export function useSignOut(lab: string) {
   const run = useCallback(
     async (reason: SignOutReason = "user") => {
       setPending(true);
+      // The screen first (decision 070): forget the session here and in every tab at
+      // once, so nothing stays readable while a sleeping server wakes. Then tell the
+      // server; if that fails, its own idle limit ends the session anyway.
+      announce(`lab:${lab}`, { type: "signed-out", reason });
+      endSession(reason === "idle" ? "idle" : "user");
       try {
         await signOut(lab);
       } catch {
-        // Network down: still forget the session locally (below).
-      } finally {
-        announce(`lab:${lab}`, { type: "signed-out", reason });
-        endSession(reason === "idle" ? "idle" : "user");
+        // Network down: the session is already gone from this computer.
       }
     },
     [endSession, lab],

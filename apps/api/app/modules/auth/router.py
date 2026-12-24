@@ -52,7 +52,7 @@ def _user(account: StaffAccount) -> UserResponse:
 
 def _respond(signed_in: service.SignedIn, response: Response) -> SessionResponse:
     # No max_age or expires: a browser-session cookie, gone when the browser closes
-    # (decision 030). The server still ends the session after 7 days or 15 idle minutes.
+    # (decision 030). The server still ends the session after 7 days or 5 idle minutes.
     response.set_cookie(
         cookie_name(signed_in.lab.slug),
         signed_in.refresh_token,
