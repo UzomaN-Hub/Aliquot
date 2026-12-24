@@ -3,7 +3,12 @@ import { notFound } from "next/navigation";
 
 import { serverConfig } from "@/lib/config";
 
-import { ButtonSection, FieldSection, WordmarkSection } from "./_parts/components";
+import {
+  ButtonSection,
+  FieldSection,
+  PageSectionSection,
+  WordmarkSection,
+} from "./_parts/components";
 import { BannerSection, FiguresSection, FlagSection } from "./_parts/feedback";
 import { Foundations } from "./_parts/foundations";
 
@@ -18,6 +23,7 @@ const contents = [
   ["shape", "Shape"],
   ["button", "Button"],
   ["field", "Field"],
+  ["page-section", "Page section"],
   ["wordmark", "Wordmark"],
   ["flag", "Flag"],
   ["banner", "Banner"],
@@ -59,6 +65,7 @@ export default function StyleguidePage() {
       <Foundations />
       <ButtonSection />
       <FieldSection />
+      <PageSectionSection />
       <WordmarkSection />
       <FlagSection />
       <BannerSection />

@@ -29,16 +29,24 @@ export function Section({
  * Renders the same specimens in light and dark side by side. The tokens flip per
  * pane through data-theme (tokens.css), exactly as they do for a real user.
  */
-export function ThemePair({ children }: { children: ReactNode }) {
+/** Light and dark side by side. Pass a function when the specimen has ids, so each
+ *  copy gets its own (an id may appear only once on a page). */
+export function ThemePair({
+  children,
+}: {
+  children: ReactNode | ((theme: "light" | "dark") => ReactNode);
+}) {
+  const render = (theme: "light" | "dark") =>
+    typeof children === "function" ? children(theme) : children;
   return (
     <div className="grid gap-px overflow-hidden rounded-panel border border-hairline bg-hairline lg:grid-cols-2">
       <div data-theme="light" className="flex flex-col gap-8 bg-surface p-8 text-ink">
         <p className="text-caption text-ink-muted">Light</p>
-        {children}
+        {render("light")}
       </div>
       <div data-tone="dark" className="flex flex-col gap-8 bg-surface p-8 text-ink">
         <p className="text-caption text-ink-muted">Dark</p>
-        {children}
+        {render("dark")}
       </div>
     </div>
   );

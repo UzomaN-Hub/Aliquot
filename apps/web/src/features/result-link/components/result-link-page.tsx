@@ -253,7 +253,7 @@ function Results({ opened, platformName }: { opened: LinkOpened; platformName: s
 
       {result.tests.map((test) => (
         <section key={test.name} className="flex flex-col gap-2">
-          <h2 className="text-body-lg font-semibold">{test.name}</h2>
+          <h2 className="text-title font-semibold">{test.name}</h2>
           <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
             {test.rows.map((row) => (
               <li key={row.name} className="flex items-start justify-between gap-4 py-3">

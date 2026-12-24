@@ -49,7 +49,7 @@ export function StaffMember({ id }: { id: string }) {
     const status = toApiError(member.error).status;
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-title font-medium">
+        <h1 className="text-display font-medium">
           {status === 404
             ? "This staff member doesn't exist."
             : status === 403

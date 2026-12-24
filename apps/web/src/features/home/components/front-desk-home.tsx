@@ -142,7 +142,7 @@ function List({
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id={`${id}-heading`} className="text-body-lg font-semibold">
+        <h2 id={`${id}-heading`} className="text-title font-semibold">
           {title}
         </h2>
         <p className="text-caption text-ink-muted">{hint}</p>

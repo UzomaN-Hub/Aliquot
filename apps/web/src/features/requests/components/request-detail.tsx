@@ -37,7 +37,7 @@ export function RequestDetail({ id }: { id: string }) {
     const missing = toApiError(request.error).status === 404;
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-title font-medium">
+        <h1 className="text-display font-medium">
           {missing ? "This request doesn't exist." : "We can't load this request right now."}
         </h1>
         {!missing && (

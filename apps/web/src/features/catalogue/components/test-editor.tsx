@@ -57,7 +57,7 @@ export function TestEditor({ id }: { id: string }) {
     const missing = toApiError(test.error).status === 404;
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-title font-medium">
+        <h1 className="text-display font-medium">
           {missing ? "This test doesn't exist." : "We can't load this test right now."}
         </h1>
         {missing ? (

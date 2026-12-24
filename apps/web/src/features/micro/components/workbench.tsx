@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/choice";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, FieldRow, Input, Textarea } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { toApiError } from "@/lib/api/client";
@@ -55,6 +55,13 @@ const microscopyFields = [
   ["parasites", "Parasites", "e.g. Trichomonas vaginalis seen"],
   ["other", "Other", "Anything else seen"],
 ] as const;
+
+/** [a, b, c, d, e] → [[a, b], [c, d], [e]]: one row of two fields at a time. */
+function pairs<T>(items: readonly T[]): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  return rows;
+}
 
 const newFinding: GramFinding = {
   reaction: "neg",
@@ -270,7 +277,7 @@ function TestWork({
       )}
 
       <Part title="Macroscopy">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FieldRow>
           <Field label="Appearance" hint="e.g. Clear, Turbid, Bloody, Formed, Watery">
             <Input
               maxLength={120}
@@ -294,25 +301,30 @@ function TestWork({
               }
             />
           </Field>
-        </div>
+        </FieldRow>
       </Part>
 
       <Part title="Microscopy" hint="Leave out what doesn't apply to this specimen.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {microscopyFields.map(([key, label, hint]) => (
-            <Field key={key} label={label} hint={hint}>
-              <Input
-                maxLength={120}
-                disabled={!open}
-                value={work.microscopy[key] ?? ""}
-                onChange={(e) =>
-                  set((w) => ({
-                    ...w,
-                    microscopy: { ...w.microscopy, [key]: text(e.target.value) },
-                  }))
-                }
-              />
-            </Field>
+        {/* One FieldRow per pair, so each line of fields lines up (decision 071). */}
+        <div className="flex flex-col gap-4">
+          {pairs(microscopyFields).map((pair) => (
+            <FieldRow key={pair.map(([key]) => key).join("+")}>
+              {pair.map(([key, label, hint]) => (
+                <Field key={key} label={label} hint={hint}>
+                  <Input
+                    maxLength={120}
+                    disabled={!open}
+                    value={work.microscopy[key] ?? ""}
+                    onChange={(e) =>
+                      set((w) => ({
+                        ...w,
+                        microscopy: { ...w.microscopy, [key]: text(e.target.value) },
+                      }))
+                    }
+                  />
+                </Field>
+              ))}
+            </FieldRow>
           ))}
         </div>
       </Part>
@@ -351,7 +363,7 @@ function TestWork({
       </Part>
 
       <Part title="Culture">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FieldRow>
           <Field label="Culture result">
             <Select
               disabled={!open}
@@ -388,7 +400,7 @@ function TestWork({
               }}
             />
           </Field>
-        </div>
+        </FieldRow>
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-body font-medium">Media</legend>
           <div className="grid gap-x-6 sm:grid-cols-3">

@@ -36,7 +36,7 @@ export function PatientProfile({ id }: { id: string }) {
     const missing = toApiError(patient.error).status === 404;
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-title font-medium">
+        <h1 className="text-display font-medium">
           {missing ? "This patient doesn't exist." : "We can't load this patient right now."}
         </h1>
         {missing ? (

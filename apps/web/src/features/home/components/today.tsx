@@ -16,7 +16,7 @@ export function TodayFigures({ lab }: { lab: string }) {
   return (
     <section aria-labelledby="today-heading" className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="today-heading" className="text-body-lg font-semibold">
+        <h2 id="today-heading" className="text-title font-semibold">
           Today so far
         </h2>
         <p className="text-caption text-ink-muted">

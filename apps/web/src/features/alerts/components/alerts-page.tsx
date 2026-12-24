@@ -9,6 +9,7 @@ import { Flag, type ResultFlag } from "@/components/ui/flag";
 import { FormError } from "@/components/ui/form-error";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
+import { PageSection } from "@/components/ui/page-section";
 import { toApiError } from "@/lib/api/client";
 import { formatBenchTime, formatDateTime } from "@/lib/format/dates";
 import { sectionLabels } from "@/lib/format/labels";
@@ -36,7 +37,7 @@ export function AlertsPage() {
   return (
     <div className="flex flex-col gap-10">
       <header className="flex flex-col gap-2">
-        <h1 className="text-title font-medium">Critical alerts</h1>
+        <h1 className="text-display font-medium">Critical alerts</h1>
         <p className="max-w-2xl text-body text-ink-secondary">
           A critical result raises an alert as soon as it is saved. If nobody acknowledges it in
           time, it moves on: requesting doctor, then Chief Scientists, then the Manager.
@@ -61,10 +62,7 @@ export function AlertsPage() {
         <FormError message={alerts.error.message} />
       ) : (
         <>
-          <section aria-labelledby="open-heading" className="flex flex-col gap-3">
-            <h2 id="open-heading" className="text-body-lg font-semibold">
-              Waiting ({alerts.data.open.length})
-            </h2>
+          <PageSection id="open" title={<>Waiting ({alerts.data.open.length})</>}>
             {alerts.data.open.length === 0 ? (
               <EmptyState message="No critical result is waiting. Every alert has been acknowledged." />
             ) : (
@@ -84,19 +82,16 @@ export function AlertsPage() {
                 ))}
               </ul>
             )}
-          </section>
+          </PageSection>
 
           {alerts.data.recent.length > 0 && (
-            <section aria-labelledby="recent-heading" className="flex flex-col gap-3">
-              <h2 id="recent-heading" className="text-body-lg font-semibold">
-                Closed in the last 7 days
-              </h2>
+            <PageSection id="recent" title="Closed in the last 7 days">
               <ul className="flex max-w-4xl flex-col divide-y divide-hairline border-y border-hairline">
                 {alerts.data.recent.map((alert) => (
                   <AlertRow key={alert.id} alert={alert} timezone={timezone} />
                 ))}
               </ul>
-            </section>
+            </PageSection>
           )}
         </>
       )}

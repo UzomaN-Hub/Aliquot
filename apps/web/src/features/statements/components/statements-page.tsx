@@ -7,9 +7,10 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/choice";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field, Input } from "@/components/ui/field";
+import { Field, FieldRow, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
+import { PageSection } from "@/components/ui/page-section";
 import { toApiError } from "@/lib/api/client";
 import { formatDate, formatDateTime } from "@/lib/format/dates";
 import { sectionLabels } from "@/lib/format/labels";
@@ -36,7 +37,7 @@ export function StatementsPage() {
   return (
     <div className="flex max-w-4xl flex-col gap-12">
       <header className="flex flex-col gap-2">
-        <h1 className="text-title font-medium">Lab statements</h1>
+        <h1 className="text-display font-medium">Lab statements</h1>
         <p className="text-body text-ink-secondary">
           What the lab did in a period: samples received, rejected and released, tests, turnaround
           and critical results, per section. A detailed statement adds every sample with its
@@ -47,10 +48,7 @@ export function StatementsPage() {
 
       <Ask lab={lab} timezone={timezone} />
 
-      <section aria-labelledby="made-heading" className="flex flex-col gap-3">
-        <h2 id="made-heading" className="text-body-lg font-semibold">
-          Made so far
-        </h2>
+      <PageSection id="made" title="Made so far">
         {statements.isPending ? (
           <SkeletonGroup label="Loading statements">
             <Skeleton className="h-24 w-full" />
@@ -93,7 +91,7 @@ export function StatementsPage() {
             ))}
           </ul>
         )}
-      </section>
+      </PageSection>
     </div>
   );
 }
@@ -145,9 +143,9 @@ function Ask({ lab, timezone }: { lab: string; timezone: string }) {
       aria-label="Make a statement"
       className="flex flex-col gap-5 rounded-panel border border-hairline p-5"
     >
-      <h2 className="text-body-lg font-semibold">Make a statement</h2>
+      <h2 className="text-title font-semibold">Make a statement</h2>
       <FormError message={error} />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <FieldRow columns={3}>
         <Field label="From">
           <Input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
         </Field>
@@ -160,7 +158,7 @@ function Ask({ lab, timezone }: { lab: string; timezone: string }) {
             <option value="detailed">Detailed (every sample, with patients)</option>
           </Select>
         </Field>
-      </div>
+      </FieldRow>
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-1 text-body font-medium">Sections</legend>
         <div className="flex flex-wrap gap-x-8">

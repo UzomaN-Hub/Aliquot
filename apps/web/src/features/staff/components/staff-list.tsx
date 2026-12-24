@@ -49,7 +49,7 @@ export function StaffList() {
   if (forbidden) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-title font-medium">Only a lab Manager can manage staff.</h1>
+        <h1 className="text-display font-medium">Only a lab Manager can manage staff.</h1>
         <Button variant="link" asChild>
           <Link href={`/l/${lab}/home`}>Back to home</Link>
         </Button>

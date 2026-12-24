@@ -38,7 +38,7 @@ export function BenchHome({ lab, chief }: { lab: string; chief: boolean }) {
           aria-labelledby={`bench-${s.section}`}
           className="flex max-w-4xl flex-col gap-4 border-t border-hairline pt-6"
         >
-          <h2 id={`bench-${s.section}`} className="text-body-lg font-semibold">
+          <h2 id={`bench-${s.section}`} className="text-title font-semibold">
             {sectionLabels[s.section]}
           </h2>
           <Figures label={`${sectionLabels[s.section]} figures`}>

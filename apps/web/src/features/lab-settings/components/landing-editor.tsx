@@ -7,9 +7,10 @@ import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/choice";
-import { Field, Textarea } from "@/components/ui/field";
+import { Field, FieldRow, Textarea } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
+import { PageSection } from "@/components/ui/page-section";
 import { toApiError } from "@/lib/api/client";
 import { useSessionStore } from "@/stores/session";
 
@@ -50,7 +51,7 @@ export function LandingEditor() {
         <Link href={`/l/${lab}/settings`} className="text-body text-ink-secondary hover:text-ink">
           ← Settings
         </Link>
-        <h1 className="text-title font-medium">Landing page</h1>
+        <h1 className="text-display font-medium">Landing page</h1>
         <p className="text-body text-ink-secondary">
           What anyone sees at <span className="font-mono">/l/{landing.data.slug}</span>: your lab in
           a few words, and the Sign in button for your staff. Changes show there within 5 minutes.{" "}
@@ -88,14 +89,16 @@ function Picture({ lab, landing }: { lab: string; landing: Landing }) {
   }
 
   return (
-    <section aria-labelledby="picture-heading" className="flex flex-col gap-4">
-      <h2 id="picture-heading" className="text-body-lg font-semibold">
-        Picture
-      </h2>
-      <p className="text-body text-ink-secondary">
-        A photo of your lab or building. PNG or JPEG, up to 3 MB; wide photos work best. Without
-        one, the page uses your lab&apos;s colours.
-      </p>
+    <PageSection
+      id="picture"
+      title="Picture"
+      description={
+        <>
+          A photo of your lab or building. PNG or JPEG, up to 4 MB; wide photos work best. Without
+          one, the page uses your lab&apos;s colours.
+        </>
+      }
+    >
       <FormError message={error} />
       <div className="flex flex-wrap items-center gap-6">
         {landing.background_version ? (
@@ -135,7 +138,7 @@ function Picture({ lab, landing }: { lab: string; landing: Landing }) {
           </Button>
         )}
       </div>
-    </section>
+    </PageSection>
   );
 }
 
@@ -173,10 +176,7 @@ function Words({ lab, landing }: { lab: string; landing: Landing }) {
 
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
-      <section aria-labelledby="words-heading" className="flex flex-col gap-4">
-        <h2 id="words-heading" className="text-body-lg font-semibold">
-          Layout and words
-        </h2>
+      <PageSection id="words" title="Layout and words">
         <FormError message={formError} />
         <Field label="Layout" error={errors.template?.message}>
           <Select {...register("template")}>
@@ -201,15 +201,15 @@ function Words({ lab, landing }: { lab: string; landing: Landing }) {
         >
           <Textarea rows={5} {...register("about")} />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FieldRow>
           <Field label="Mission" hint="Leave blank to hide." error={errors.mission?.message}>
             <Textarea rows={4} {...register("mission")} />
           </Field>
           <Field label="Vision" hint="Leave blank to hide." error={errors.vision?.message}>
             <Textarea rows={4} {...register("vision")} />
           </Field>
-        </div>
-      </section>
+        </FieldRow>
+      </PageSection>
       <div className="flex items-center gap-6 border-t border-hairline pt-6">
         <Button type="submit" size="lg" pending={update.isPending} pendingLabel="Saving…">
           Save landing page

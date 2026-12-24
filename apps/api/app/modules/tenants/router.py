@@ -81,7 +81,7 @@ async def update_settings(
     return await service.update_lab_settings(claims, body, key, client_info(request))
 
 
-@lab_router.put("/logo", summary="Upload the logo: PNG or JPEG, 300 KB at most (Manager)")
+@lab_router.put("/logo", summary="Upload the logo: PNG or JPEG, 1 MB at most (Manager)")
 async def upload_logo(
     logo: Annotated[UploadFile, File()], request: Request, claims: CurrentUser, key: IdempotencyKey
 ) -> LabSettingsOut:
@@ -110,7 +110,7 @@ async def update_landing(
 
 
 @lab_router.put(
-    "/landing/background", summary="Upload the landing page's picture: PNG or JPEG, 3 MB at most"
+    "/landing/background", summary="Upload the landing page's picture: PNG or JPEG, 4 MB at most"
 )
 async def upload_background(
     background: Annotated[UploadFile, File()],

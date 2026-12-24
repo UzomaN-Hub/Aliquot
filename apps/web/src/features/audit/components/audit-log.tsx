@@ -39,7 +39,7 @@ export function AuditLog() {
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-2">
-        <h1 className="text-title font-medium">Audit log</h1>
+        <h1 className="text-display font-medium">Audit log</h1>
         <p className="max-w-2xl text-body text-ink-secondary">
           Every change in the lab, who made it and when. Nothing here can be edited or deleted.
           {!manager && " You see results and samples of your own sections."}

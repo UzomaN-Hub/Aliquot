@@ -44,7 +44,7 @@ export function NewRequest({ patientId }: { patientId: string }) {
   if (patient.isError || tests.isError) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-title font-medium">We can&apos;t load this right now.</h1>
+        <h1 className="text-display font-medium">We can&apos;t load this right now.</h1>
         <Button
           variant="link"
           onClick={() => {
