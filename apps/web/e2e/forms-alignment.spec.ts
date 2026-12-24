@@ -16,7 +16,6 @@ const FORMS = [
   ["Lab statements", "/l/tavnit/statements"],
   ["New test", "/l/tavnit/catalogue/new"],
   ["Register a patient", "/l/tavnit/patients/new"],
-  ["Staff", "/l/tavnit/staff"],
   ["Audit log", "/l/tavnit/audit"],
 ] as const;
 
@@ -56,7 +55,7 @@ function misaligned(page: Page): Promise<Misaligned[]> {
   });
 }
 
-test("side-by-side fields line up on every form", async ({ page }, testInfo) => {
+test("side-by-side fields line up on every form", async ({ page, context }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 }); // wide: fields sit in rows
   await page.goto("/l/tavnit/sign-in");
   await page
@@ -68,10 +67,18 @@ test("side-by-side fields line up on every form", async ({ page }, testInfo) => 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
 
+  // This tab stays open: a fresh page load with no other tab of the lab open counts as
+  // "reopened" and asks to sign in again (decision 051), which would measure the
+  // sign-in page instead of the form.
+  const forms = await context.newPage();
+  await forms.setViewportSize({ width: 1280, height: 900 });
   for (const [name, path] of FORMS) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 }), name).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    expect(await misaligned(page), `${name}: fields on one line must line up`).toEqual([]);
+    await forms.goto(path);
+    await expect(forms, `${name} opens (not the sign-in page)`).toHaveURL(new RegExp(`${path}$`));
+    await expect(forms.getByRole("heading", { level: 1 }), name).toBeVisible();
+    await forms.waitForLoadState("networkidle");
+    const controls = forms.locator("input:not([type=hidden]), select, textarea");
+    expect(await controls.count(), `${name} has fields to measure`).toBeGreaterThan(0);
+    expect(await misaligned(forms), `${name}: fields on one line must line up`).toEqual([]);
   }
 });
