@@ -347,13 +347,11 @@ def test_invite_link_only_works_on_its_own_lab(client: TestClient, db: Connectio
     assert response.json()["code"] == "link_invalid"
 
 
-# ── Shared computers: 15 idle minutes, browser close (decision 030) ───────
-def test_console_sessions_end_after_fifteen_idle_minutes(
-    client: TestClient, db: Connection
-) -> None:
+# ── Shared computers: 5 idle minutes (decision 070), browser close (030) ───
+def test_console_sessions_end_after_five_idle_minutes(client: TestClient, db: Connection) -> None:
     headers = _token(client, db)
     assert client.get("/v1/platform/labs", headers=headers).status_code == 200
-    db.execute(text("UPDATE platform_sessions SET last_used_at = now() - interval '16 minutes'"))
+    db.execute(text("UPDATE platform_sessions SET last_used_at = now() - interval '6 minutes'"))
     response = client.get("/v1/platform/labs", headers=headers)
     assert response.json()["code"] == "session_ended"
     live = "SELECT count(*) FROM platform_sessions WHERE revoked_at IS NULL"

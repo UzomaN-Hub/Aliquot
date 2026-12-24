@@ -117,16 +117,17 @@ export function ConsoleShell({
 
   async function signOut(reason: SignOutReason = "user") {
     setSigningOut(true);
-    try {
-      await signOutConsole();
-    } catch {
-      // Offline: still forget the session in this tab.
-    } finally {
-      queryClient.clear();
-      clearSession();
-      announce("console", { type: "signed-out", reason });
-      window.location.replace(`/console/sign-in${reason === "idle" ? "?signed_out=idle" : ""}`);
-    }
+    // The screen first (decision 070): nothing stays readable while the server answers.
+    queryClient.clear();
+    clearSession();
+    announce("console", { type: "signed-out", reason });
+    // Then tell the server, waiting at most 3 s: a sleeping server mustn't hold the page.
+    // If it never hears, its own idle limit ends the session.
+    await Promise.race([
+      signOutConsole().catch(() => {}),
+      new Promise((resolve) => window.setTimeout(resolve, 3_000)),
+    ]);
+    window.location.replace(`/console/sign-in${reason === "idle" ? "?signed_out=idle" : ""}`);
   }
 
   const destinations = [

@@ -20,7 +20,7 @@ By creating a lab account, signing an order form, or using the service, the Lab 
 
 2.3 The Lab must remove access promptly when a staff member leaves, and must tell us at once if it suspects that an account has been misused.
 
-2.4 Sessions end after 15 minutes without activity, when every tab of the lab is closed, and when the browser closes. The Lab must not try to switch these protections off.
+2.4 Sessions end after 5 minutes without activity, when every tab of the lab is closed, and when the browser closes. The Lab must not try to switch these protections off.
 
 ## 3. The Lab's responsibilities
 3.1 **Clinical responsibility stays with the Lab.** The Lab is responsible for the tests it performs, its methods and analysers, the results it enters, verifies and releases, and every clinical decision based on them.

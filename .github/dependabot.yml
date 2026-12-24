@@ -6,6 +6,11 @@ updates:
     directory: /apps/api
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 5
+    ignore:
+      # Version 3 removes the privacy options Sentry relies on here (decision 063).
+      # Moving to it is a deliberate change with its own decision and tests.
+      - dependency-name: sentry-sdk
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly, day: monday }

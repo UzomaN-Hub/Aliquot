@@ -122,7 +122,7 @@ Every query used by a screen is checked with `EXPLAIN ANALYZE` against the 1M-ro
 - Passwords: Argon2id. Breached-password check on set/reset.
 - Access token 15 min (in memory); refresh token 7 days in an httpOnly, Secure, SameSite cookie, rotated on every use; reuse of an old refresh token revokes the whole session family.
 - **2FA (TOTP)** available to all staff, required for Managers and Chief Scientists.
-- Sessions end after **15 idle minutes** (server checks every request; the browser warns at 14 and signs every tab out at 15) when the **browser closes** (session cookie), and when **every tab** of the lab is closed: a page opening with no live tab ends the session on the server (decision 051). Role or section changes revoke active sessions. Decision 030.
+- Sessions end after **5 idle minutes** (decision 070; server checks every request; the browser warns at 4 and signs every tab out at 5, checking the time first when a tab comes back) when the **browser closes** (session cookie), and when **every tab** of the lab is closed: a page opening with no live tab ends the session on the server (decision 051). Role or section changes revoke active sessions. Decision 030.
 - **Cross-tab session sync (BroadcastChannel `aliquot-auth`, `storage`-event fallback):**
   - Sign out in one tab → every tab of that lab signs out at once and shows the sign-in page.
   - Sign in as a different user in one tab → other tabs reload into the new session (no tab keeps acting as the old user).
