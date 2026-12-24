@@ -101,6 +101,7 @@ def main() -> None:
                 "e2e-haem-manager",
                 "e2e-micro-manager",
                 "e2e-statement-manager",
+                "e2e-forms-manager",
             ):
                 _seed_lab_manager(
                     connection,

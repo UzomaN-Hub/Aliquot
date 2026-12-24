@@ -89,7 +89,7 @@ def test_the_picture_is_checked_and_public(
 
     svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
     assert upload(svg).json()["code"] == "background_type"  # judged by content, not name
-    assert upload(PNG + b"\x00" * (3 * 1024 * 1024)).json()["code"] == "background_too_large"
+    assert upload(PNG + b"\x00" * (4 * 1024 * 1024)).json()["code"] == "background_too_large"
 
     done = upload(PNG)
     assert done.status_code == 200, done.text

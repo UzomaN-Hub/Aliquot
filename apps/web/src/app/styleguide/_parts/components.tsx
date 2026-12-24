@@ -1,6 +1,7 @@
 import { Wordmark } from "@/components/patterns/wordmark";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, FieldRow, Input, Textarea } from "@/components/ui/field";
+import { OnThisPage, PageSection } from "@/components/ui/page-section";
 import { PasswordInput } from "@/components/ui/password-input";
 
 import { PendingDemo } from "./pending-demo";
@@ -131,6 +132,44 @@ export function WordmarkSection() {
             <Wordmark name="Aliquot" className="text-figure" />
           </div>
         </div>
+      </ThemePair>
+    </Section>
+  );
+}
+
+export function PageSectionSection() {
+  return (
+    <Section
+      id="page-section"
+      title="Page section and field rows"
+      intro="Long pages split into PageSections: a 20px heading under a hairline rule, so no section is scrolled past. Four or more sections get On this page links. Fields side by side always sit in a FieldRow, so their boxes line up whatever their hints (decision 071)."
+    >
+      <ThemePair>
+        {(theme) => (
+          <div className="flex max-w-xl flex-col gap-8">
+            <OnThisPage
+              sections={[
+                { id: `sg-contact-${theme}`, label: "Contact" },
+                { id: `sg-timing-${theme}`, label: "Results and alerts" },
+              ]}
+            />
+            <PageSection
+              id={`sg-contact-${theme}`}
+              title="Contact"
+              description="Shown on reports and the patient's result link."
+            >
+              <FieldRow>
+                <Field label="Phone" hint="Patients see it on their result link">
+                  <Input inputMode="tel" />
+                </Field>
+                <Field label="Email">
+                  <Input type="email" />
+                </Field>
+              </FieldRow>
+            </PageSection>
+            <PageSection id={`sg-timing-${theme}`} title="Results and alerts" />
+          </div>
+        )}
       </ThemePair>
     </Section>
   );

@@ -6,9 +6,10 @@ import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, FieldRow, Input, Textarea } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
+import { OnThisPage, PageSection } from "@/components/ui/page-section";
 import { toApiError } from "@/lib/api/client";
 import { useSessionStore } from "@/stores/session";
 
@@ -25,6 +26,15 @@ import {
  * print (contact details, logo, signatories) and how results and alerts behave (link
  * expiry, alert timing). The lab's name and address belong to the platform.
  */
+/** Each section of this page, in order, for the "On this page" links (decision 071). */
+const SECTIONS = [
+  { id: "logo", label: "Logo" },
+  { id: "landing", label: "Landing page" },
+  { id: "details", label: "On every report" },
+  { id: "timing", label: "Results and alerts" },
+  { id: "sign", label: "Signatories" },
+] as const;
+
 export function LabSettingsPage() {
   const lab = useSessionStore((state) => state.session?.lab.slug ?? "");
   const settings = useLabSettings(lab);
@@ -45,21 +55,24 @@ export function LabSettingsPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-12">
       <header className="flex flex-col gap-2">
-        <h1 className="text-title font-medium">Settings</h1>
+        <h1 className="text-display font-medium">Settings</h1>
         <p className="text-body text-ink-secondary">
           {settings.data.name} · address <span className="font-mono">/l/{settings.data.slug}</span>{" "}
           · {settings.data.timezone}. To change the name or address, contact platform support.
         </p>
+        <OnThisPage sections={SECTIONS} />
       </header>
       <Logo lab={lab} settings={settings.data} />
-      <section aria-labelledby="landing-heading" className="flex flex-col gap-2">
-        <h2 id="landing-heading" className="text-body-lg font-semibold">
-          Landing page
-        </h2>
-        <p className="text-body text-ink-secondary">
-          What anyone sees at your lab&apos;s address, with the Sign in button for staff: a picture,
-          a statement, about, mission and vision.
-        </p>
+      <PageSection
+        id="landing"
+        title="Landing page"
+        description={
+          <>
+            What anyone sees at your lab&apos;s address, with the Sign in button for staff: a
+            picture, a statement, about, mission and vision.
+          </>
+        }
+      >
         <div>
           <Link
             href={`/l/${lab}/settings/landing`}
@@ -68,7 +81,7 @@ export function LabSettingsPage() {
             Edit the landing page
           </Link>
         </div>
-      </section>
+      </PageSection>
       <Details lab={lab} settings={settings.data} />
       <Signatories lab={lab} settings={settings.data} />
     </div>
@@ -93,13 +106,13 @@ function Logo({ lab, settings }: { lab: string; settings: LabSettings }) {
   }
 
   return (
-    <section aria-labelledby="logo-heading" className="flex flex-col gap-4">
-      <h2 id="logo-heading" className="text-body-lg font-semibold">
-        Logo
-      </h2>
-      <p className="text-body text-ink-secondary">
-        Printed on every report and shown on your sign-in page. PNG or JPEG, up to 300 KB.
-      </p>
+    <PageSection
+      id="logo"
+      title="Logo"
+      description={
+        <>Printed on every report and shown on your sign-in page. PNG or JPEG, up to 1 MB.</>
+      }
+    >
       <FormError message={error} />
       <div className="flex flex-wrap items-center gap-6">
         {settings.has_logo ? (
@@ -141,7 +154,7 @@ function Logo({ lab, settings }: { lab: string; settings: LabSettings }) {
           </Button>
         )}
       </div>
-    </section>
+    </PageSection>
   );
 }
 
@@ -184,10 +197,7 @@ function Details({ lab, settings }: { lab: string; settings: LabSettings }) {
 
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
-      <section aria-labelledby="details-heading" className="flex flex-col gap-4">
-        <h2 id="details-heading" className="text-body-lg font-semibold">
-          On every report
-        </h2>
+      <PageSection id="details" title="On every report">
         <FormError message={formError} />
         <Field
           label="Registered name"
@@ -199,7 +209,7 @@ function Details({ lab, settings }: { lab: string; settings: LabSettings }) {
         <Field label="Address" error={errors.address?.message}>
           <Textarea rows={2} {...register("address")} />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FieldRow>
           <Field
             label="Phone"
             hint="Patients see it on their result link"
@@ -210,14 +220,11 @@ function Details({ lab, settings }: { lab: string; settings: LabSettings }) {
           <Field label="Email" error={errors.email?.message}>
             <Input type="email" {...register("email")} />
           </Field>
-        </div>
-      </section>
+        </FieldRow>
+      </PageSection>
 
-      <section aria-labelledby="timing-heading" className="flex flex-col gap-4">
-        <h2 id="timing-heading" className="text-body-lg font-semibold">
-          Results and alerts
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <PageSection id="timing" title="Results and alerts">
+        <FieldRow>
           <Field
             label="Patient link lasts (hours)"
             hint="Default 48. Between 1 and 168."
@@ -232,8 +239,8 @@ function Details({ lab, settings }: { lab: string; settings: LabSettings }) {
           >
             <Input mono inputMode="numeric" {...register("escalation_minutes")} />
           </Field>
-        </div>
-      </section>
+        </FieldRow>
+      </PageSection>
 
       <div className="flex items-center gap-6 border-t border-hairline pt-6">
         <Button type="submit" size="lg" pending={update.isPending} pendingLabel="Saving…">
@@ -277,14 +284,16 @@ function Signatories({ lab, settings }: { lab: string; settings: LabSettings }) 
   }
 
   return (
-    <section aria-labelledby="sign-heading" className="flex flex-col gap-4">
-      <h2 id="sign-heading" className="text-body-lg font-semibold">
-        Signatories
-      </h2>
-      <p className="text-body text-ink-secondary">
-        Up to three people printed at the foot of every report, e.g. your consultant pathologist.
-        The verifying Chief Scientist is always printed as well.
-      </p>
+    <PageSection
+      id="sign"
+      title="Signatories"
+      description={
+        <>
+          Up to three people printed at the foot of every report, e.g. your consultant pathologist.
+          The verifying Chief Scientist is always printed as well.
+        </>
+      }
+    >
       <FormError message={error} />
       {rows.map((row, index) => (
         <div key={index} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
@@ -317,6 +326,6 @@ function Signatories({ lab, settings }: { lab: string; settings: LabSettings }) 
           {saved ? "Saved." : ""}
         </span>
       </div>
-    </section>
+    </PageSection>
   );
 }

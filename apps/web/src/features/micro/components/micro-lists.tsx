@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
 import { FormError } from "@/components/ui/form-error";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
+import { PageSection } from "@/components/ui/page-section";
 import { toApiError } from "@/lib/api/client";
 import { useSessionStore } from "@/stores/session";
 
@@ -54,7 +55,7 @@ export function MicroListsPage() {
         <Link href={`/l/${lab}/catalogue`} className="text-body text-ink-secondary hover:text-ink">
           ← Catalogue
         </Link>
-        <h1 className="text-title font-medium">Organisms and antibiotics</h1>
+        <h1 className="text-display font-medium">Organisms and antibiotics</h1>
         <p className="text-body text-ink-secondary">
           Your lab&apos;s own lists for the microbiology bench. Retire what you no longer use:
           reports that already name it keep it.
@@ -114,10 +115,10 @@ function Organisms({ lab, lists, isManager }: Props) {
     updateOrganism(lab, id, { active }),
   );
   return (
-    <section aria-labelledby="organisms-heading" className="flex flex-col gap-4">
-      <h2 id="organisms-heading" className="text-body-lg font-semibold">
-        Organisms ({lists.organisms.filter((o) => o.active).length} in use)
-      </h2>
+    <PageSection
+      id="organisms"
+      title={<>Organisms ({lists.organisms.filter((o) => o.active).length} in use)</>}
+    >
       <table className="w-full text-body">
         <thead>
           <tr className="border-b border-hairline text-left text-caption text-ink-muted">
@@ -153,7 +154,7 @@ function Organisms({ lab, lists, isManager }: Props) {
         </tbody>
       </table>
       {isManager && <AddOrganism lab={lab} />}
-    </section>
+    </PageSection>
   );
 }
 
@@ -202,10 +203,10 @@ function Antibiotics({ lab, lists, isManager }: Props) {
     updateAntibiotic(lab, id, { active }),
   );
   return (
-    <section aria-labelledby="antibiotics-heading" className="flex flex-col gap-4">
-      <h2 id="antibiotics-heading" className="text-body-lg font-semibold">
-        Antibiotics ({lists.antibiotics.filter((a) => a.active).length} in use)
-      </h2>
+    <PageSection
+      id="antibiotics"
+      title={<>Antibiotics ({lists.antibiotics.filter((a) => a.active).length} in use)</>}
+    >
       <table className="w-full text-body">
         <thead>
           <tr className="border-b border-hairline text-left text-caption text-ink-muted">
@@ -241,7 +242,7 @@ function Antibiotics({ lab, lists, isManager }: Props) {
         </tbody>
       </table>
       {isManager && <AddAntibiotic lab={lab} />}
-    </section>
+    </PageSection>
   );
 }
 
@@ -289,14 +290,16 @@ function Panels({ lab, lists, isManager }: Props) {
   const [editing, setEditing] = useState<Panel | "new" | null>(null);
   const names = new Map(lists.antibiotics.map((a) => [a.id, a.name]));
   return (
-    <section aria-labelledby="panels-heading" className="flex flex-col gap-4">
-      <h2 id="panels-heading" className="text-body-lg font-semibold">
-        Antibiotic panels
-      </h2>
-      <p className="text-body text-ink-secondary">
-        The antibiotics tested together against one isolate. The bench picks a panel; each
-        antibiotic in it gets a line for S, I or R.
-      </p>
+    <PageSection
+      id="panels"
+      title="Antibiotic panels"
+      description={
+        <>
+          The antibiotics tested together against one isolate. The bench picks a panel; each
+          antibiotic in it gets a line for S, I or R.
+        </>
+      }
+    >
       <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
         {lists.panels.map((panel) => (
           <li key={panel.id} aria-label={panel.name} className="flex flex-col gap-2 py-3">
@@ -342,7 +345,7 @@ function Panels({ lab, lists, isManager }: Props) {
             </div>
           )
         ))}
-    </section>
+    </PageSection>
   );
 }
 

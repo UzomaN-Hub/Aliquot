@@ -39,7 +39,7 @@ export function MyAccount() {
   if (account.isError) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-title font-medium">We can&apos;t load your account right now.</h1>
+        <h1 className="text-display font-medium">We can&apos;t load your account right now.</h1>
         <Button variant="link" onClick={() => void account.refetch()}>
           Try again
         </Button>

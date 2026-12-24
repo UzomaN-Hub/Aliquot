@@ -47,7 +47,7 @@ export function StatementView({ id }: { id: string }) {
         <Link href={`/l/${lab}/statements`} className="text-body text-ink-secondary hover:text-ink">
           ← Lab statements
         </Link>
-        <h1 className="text-title font-medium">
+        <h1 className="text-display font-medium">
           Lab statement: {formatDate(s.period_from, timezone)} to{" "}
           {formatDate(s.period_to, timezone)}
         </h1>
@@ -124,7 +124,7 @@ function Body({ data, timezone }: { data: StatementData; timezone: string }) {
           aria-label={s.name}
           className="flex flex-col gap-2 border-t border-hairline pt-4"
         >
-          <h2 className="text-body-lg font-semibold">{s.name}</h2>
+          <h2 className="text-title font-semibold">{s.name}</h2>
           <p className="text-body">
             Received {s.received} · rejected {s.rejected} · released {s.released}
             {s.median_turnaround_hours !== null &&
@@ -157,7 +157,7 @@ function Body({ data, timezone }: { data: StatementData; timezone: string }) {
 
       {data.lines && data.lines.length > 0 && (
         <section aria-label="Samples" className="flex flex-col gap-2 border-t border-hairline pt-4">
-          <h2 className="text-body-lg font-semibold">Samples ({data.lines.length})</h2>
+          <h2 className="text-title font-semibold">Samples ({data.lines.length})</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-caption">
               <thead>

@@ -88,7 +88,7 @@ def test_logo_upload_checks_the_file_and_is_public_branding(
 
     svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
     assert upload(svg, "logo.png").json()["code"] == "logo_type"  # judged by content
-    assert upload(PNG + b"\x00" * 310_000).json()["code"] == "logo_too_large"
+    assert upload(PNG + b"\x00" * (1024 * 1024 + 1)).json()["code"] == "logo_too_large"
 
     done = upload(PNG)
     assert done.status_code == 200, done.text
@@ -126,3 +126,20 @@ def test_the_app_cannot_change_platform_owned_columns(
     app_db.execute(text("SELECT set_config('app.current_lab_id', :lab, false)"), {"lab": str(lab)})
     with pytest.raises(ProgrammingError, match="permission denied"):
         app_db.execute(text(f"UPDATE labs SET {column} = {column}"))  # noqa: S608 - fixed names
+
+
+def test_a_storage_failure_gives_a_plain_message(
+    client: TestClient, people: dict[str, dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Storage unreachable: a message the Manager can act on, not "something went wrong"."""
+    from app.core import storage
+
+    async def unreachable(key: str, data: bytes, content_type: str) -> None:
+        raise storage.StorageError("File storage not reachable")
+
+    monkeypatch.setattr(storage, "put", unreachable)
+    manager = {**people["manager"], "Idempotency-Key": str(uuid4())}
+    response = client.put("/v1/lab/logo", files={"logo": ("logo.png", PNG)}, headers=manager)
+    assert response.status_code == 503
+    assert response.json()["code"] == "upload_unavailable"
+    assert "couldn't be saved right now" in response.json()["message"]
