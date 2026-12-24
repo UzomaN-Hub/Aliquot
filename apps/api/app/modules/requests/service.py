@@ -154,6 +154,10 @@ async def get(claims: AccessClaims, request_id: UUID) -> RequestOut:
 
 async def for_patient(claims: AccessClaims, patient_id: UUID) -> list[RequestOut]:
     async with lab_transaction(claims.lab_id) as session:
+        # A patient outside this lab is "not found", as on every other endpoint, rather
+        # than an empty list (the isolation sweep, decision 072).
+        if not await patients.patient_exists(session, patient_id):
+            raise patients.patient_not_found()
         return [await _out(session, r) for r in await repository.for_patient(session, patient_id)]
 
 
