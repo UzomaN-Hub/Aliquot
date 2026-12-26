@@ -1,6 +1,7 @@
 """Error tracking without personal data (decision 063, CLAUDE.md: no patient data in
 Sentry)."""
 
+import logging
 from typing import Any
 
 import pytest
@@ -99,3 +100,23 @@ def test_database_rows_quoted_in_errors_are_masked() -> None:
     assert "O'Brien" not in masked and "2348031234987" not in masked
     assert "Failing row contains (…)" in masked and "Key (lab_id, phone)=(…)" in masked
     assert 'violates check constraint "patients_dob"' in masked  # still useful for support
+
+
+def test_scrubbed_records_keep_their_shape_for_uvicorns_access_log() -> None:
+    """Uvicorn's access log unpacks record.args. Scrubbing once replaced args with None,
+    which broke every access line (decision 073)."""
+    from uvicorn.logging import AccessFormatter
+
+    observability.install_log_scrubbing()
+    record = logging.getLogger("uvicorn.access").makeRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:5000", "GET", "/v1/patients?phone=2348031234987", "1.1", 200),
+        None,
+    )
+    line = AccessFormatter('%(client_addr)s "%(request_line)s" %(status_code)s').format(record)
+    assert "2348031234987" not in line and "[number]" in line
+    assert line.endswith("200 OK")  # the status code stayed a number
