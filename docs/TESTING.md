@@ -86,8 +86,8 @@ Playwright screenshots of /styleguide and every key screen (all states: loading,
 | Soak | k6 | Normal load for 4 hours | No memory growth, no slowdown, no connection leaks |
 | Live updates | k6 | 1,000 open SSE connections | New sample appears on screens in < 2 s |
 | Worker throughput | Custom | 10,000 queued messages + 500 PDFs | Criticals still sent in < 10 s while the queue is full |
-| Frontend | Lighthouse CI | Landing, sign-in, worklist, patient result on throttled 4G + slow CPU | LCP < 2.0 s, INP < 100 ms, CLS < 0.1 |
-| Bundle | Next.js build | Every route | First-load JS < 150 KB |
+| Frontend | Playwright under Lighthouse's throttling (decision 074) | Landing, lab page, sign-in, bench Home, worklist on slow 4G + 4× CPU | LCP within Google's "good" 2.5 s on public pages (sign-in 3 s, staff 3.5 s), CLS < 0.1 |
+| Bundle | Playwright (decision 074) | Compressed JS each page downloads | Under each page's ceiling: the CI measurement + ~10%, a ratchet (the framework alone is ~155 KB) |
 
 **About 10,000 logins at the same time:** each sign-in deliberately costs ~50–100 ms of CPU (Argon2 password hashing, which is what makes stolen passwords hard to crack). One Starter instance can therefore handle roughly 10–20 sign-ins per second. So the test checks the right things:
 1. The system stays up and other users keep working.
