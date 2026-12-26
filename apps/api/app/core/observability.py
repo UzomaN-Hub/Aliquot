@@ -53,16 +53,29 @@ def install_log_scrubbing() -> None:
     _scrubbing_installed = True
     original = logging.getLogRecordFactory()
 
+    def masked(value: Any) -> Any:
+        # Numbers stay numbers (%d, status codes); anything else is printed as text
+        # anyway, so it's masked as text.
+        if value is None or isinstance(value, (bool, int, float)):
+            return value
+        return mask(value if isinstance(value, str) else str(value))
+
     def scrubbed(*args: Any, **kwargs: Any) -> logging.LogRecord:
         record = original(*args, **kwargs)
         try:
-            record.msg = mask(record.getMessage())
-            record.args = None
+            # The template and each argument are masked separately, and `args` keeps
+            # its shape: formatters such as uvicorn's access log unpack it.
+            if isinstance(record.msg, str):
+                record.msg = mask(record.msg)
+            if isinstance(record.args, tuple):
+                record.args = tuple(masked(value) for value in record.args)
+            elif isinstance(record.args, dict):
+                record.args = {key: masked(value) for key, value in record.args.items()}
             if record.exc_info and record.exc_info[0] is not None:
                 # Handlers print exc_text when it's set, instead of the raw error.
                 record.exc_text = mask(logging.Formatter().formatException(record.exc_info))
         except Exception:  # noqa: BLE001  # scrubbing must never break logging itself
-            record.msg, record.args = "[log message withheld]", None
+            record.msg, record.args = "[log message withheld]", ()
         return record
 
     logging.setLogRecordFactory(scrubbed)

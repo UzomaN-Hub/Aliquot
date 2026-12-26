@@ -25,3 +25,6 @@ Writing the test also exposed why no test had noticed: Alembic's `env.py` called
 ## Consequences
 - Masking is pattern-based. A name that an exception message quotes outside a database row would not be caught, so app code must keep writing ids, never people, in messages (already the case; the test guards the main path).
 - Tests now see the app's logs again, which makes future logging tests possible.
+
+## Correction (26 Dec 2026)
+The first version replaced each record's `args` with `None` after masking the message. Uvicorn's access-log formatter unpacks `args`, so every access line failed to format and was lost (requests themselves were unaffected). The template and each argument are now masked separately and `args` keeps its shape (tuple or dict); numbers stay numbers. A test formats a scrubbed record with uvicorn's own `AccessFormatter`.
