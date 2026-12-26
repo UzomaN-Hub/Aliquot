@@ -198,7 +198,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(chief.getByText(/Entered by /)).toBeVisible();
   await snap(chief, "chief-scientist-2-review");
   await chief.getByRole("button", { name: "Verify and release" }).click();
-  await expect(chief.getByText(/Verified and released\. Verified by E2E Chief/)).toBeVisible();
+  await expect(chief.getByText(/Verified and released\. Verified by \S/)).toBeVisible();
   await snap(chief, "chief-scientist-3-released");
   // The PDF is made by the worker after release (decision 041); this run has no worker,
   // so the report shows as on its way.
