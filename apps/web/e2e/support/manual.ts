@@ -20,7 +20,7 @@ export async function snap(page: Page, name: string): Promise<void> {
   if (!MANUAL) return;
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(700); // let the quiet entrances finish (decision 020)
-  await page.screenshot({ path: path.join(IMAGES, `${name}.png`) });
+  await page.screenshot({ path: path.join(IMAGES, `${name}.png`), fullPage: true });
 }
 
 /** A birth date that differs on every manual run, so the walkthrough's fictional
