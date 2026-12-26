@@ -15,6 +15,11 @@ updates:
     directory: /apps/web
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 5
+    groups:
+      # React refuses to run unless react and react-dom are the exact same version,
+      # so they (and their types) always move in one pull request.
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
