@@ -2,26 +2,28 @@
 
     uv run python -m app.scripts.staging_reset --confirm RESET
 
-Deletes EVERY lab, user, patient, request, result, report, audit entry and job on the
-staging database, then rebuilds the empty structure from the migrations. The
-platform's super-admins are kept exactly as they are (their passwords, authenticator
-secrets and recovery codes), so the console signs in as before. Afterwards the
+Empties EVERY table on the staging database (labs, users, patients, requests,
+results, reports, audit entries, jobs) except the platform's super-admins and their
+recovery codes, which stay exactly as they are, so the console signs in as before.
+The structure (tables, functions, policies, grants) is left untouched. Afterwards the
 "Demo lab on staging" workflow adds the one fictional showcase lab.
 
-Run by the "Reset staging to a showcase" workflow (it types the confirmation) or on
-your own computer with the staging owner URL. It refuses anything but staging, and
-does nothing without --confirm RESET. Stored files (report PDFs, logos) live in the
-storage bucket and are emptied there separately.
+All in one transaction: it either empties everything or changes nothing. It refuses
+anything but staging and does nothing without --confirm RESET. Stored files (report
+PDFs, logos) live in the storage bucket and are emptied there separately.
+
+First version: migrated down to nothing and back up. That fails on a database with
+real data (a downgrade re-adds a check that existing rows break), and CI only proves
+the down path on an empty database. Emptying the tables needs no downgrade at all.
 """
 
 import argparse
 import sys
-from typing import Any
 
 from app.scripts.demo_seed import _configure
 
-# The console's accounts: kept across the reset. Order matters (codes need admins).
-KEEP = ("platform_admins", "platform_recovery_codes")
+# Kept: the console's accounts, and Alembic's record of the schema version.
+KEEP = ("platform_admins", "platform_recovery_codes", "alembic_version")
 
 
 def main() -> None:
@@ -33,9 +35,7 @@ def main() -> None:
 
     _configure(staging=True)  # staging settings; asks for the owner URL if not set
 
-    from alembic import command
-    from alembic.config import Config
-    from sqlalchemy import MetaData, Table, create_engine, func, select
+    from sqlalchemy import create_engine, text
 
     from app.core.config import get_settings
 
@@ -44,28 +44,24 @@ def main() -> None:
         sys.exit("Refusing: this only resets staging.")
     engine = create_engine(settings.migration_database_url)
 
-    # 1. Keep the console's accounts.
-    kept: dict[str, list[dict[str, Any]]] = {}
-    with engine.connect() as db:
-        for name in KEEP:
-            table = Table(name, MetaData(), autoload_with=db)
-            kept[name] = [dict(row._mapping) for row in db.execute(select(table))]
-    print(f"Keeping {len(kept['platform_admins'])} super-admin(s).")
-
-    # 2. Rebuild the empty structure: every table, function and policy, from zero.
-    config = Config("alembic.ini")
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
-
-    # 3. Put the accounts back, unchanged.
     with engine.begin() as db:
-        for name in KEEP:
-            if kept[name]:
-                db.execute(Table(name, MetaData(), autoload_with=db).insert(), kept[name])
-        labs = Table("labs", MetaData(), autoload_with=db)
-        remaining = db.execute(select(func.count()).select_from(labs)).scalar_one()
+        admins = db.execute(text("SELECT count(*) FROM platform_admins")).scalar_one()
+        tables = [
+            name
+            for name in db.execute(
+                text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+            ).scalars()
+            if name not in KEEP
+        ]
+        quote = db.dialect.identifier_preparer.quote
+        # Table names come from Postgres's own catalogue and are quoted; nothing from input.
+        statement = f"TRUNCATE TABLE {', '.join(quote(t) for t in tables)} RESTART IDENTITY CASCADE"
+        db.execute(text(statement))  # nosemgrep
+        if db.execute(text("SELECT count(*) FROM platform_admins")).scalar_one() != admins:
+            raise RuntimeError("The console's accounts changed: rolled back, nothing done.")
+        labs = db.execute(text("SELECT count(*) FROM labs")).scalar_one()
     engine.dispose()
-    print(f"Staging is empty ({remaining} labs) with the console's accounts restored.")
+    print(f"Emptied {len(tables)} tables; kept {admins} super-admin(s). Labs left: {labs}.")
 
 
 if __name__ == "__main__":
