@@ -39,8 +39,14 @@ def codes(db: Connection, people: dict[str, dict[str, str]]) -> Iterator[str]:
     def generate() -> Iterator[str]:
         last: int | None = None
         while True:
-            now = int(time.time() // TOTP_PERIOD)
-            step = now - 1 if last is None else max(now - 1, last + 1)
+            clock = time.time()
+            now = int(clock // TOTP_PERIOD)
+            # The oldest allowed step, unless it's about to expire: a code taken in the
+            # last seconds of a step would be two steps old by the time it's checked.
+            oldest = now - 1 if clock - now * TOTP_PERIOD < TOTP_PERIOD - 5 else now
+            step = oldest if last is None else max(oldest, last + 1)
+            while step > int(time.time() // TOTP_PERIOD) + 1:
+                time.sleep(0.5)  # too far ahead: wait until the clock allows it
             last = step
             yield totp.at(step * TOTP_PERIOD)
 
