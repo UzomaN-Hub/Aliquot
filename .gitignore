@@ -4,6 +4,8 @@ docs/COSTS.md
 docs/BUILD_PLAN.md
 docs/PROGRESS.md
 docs/pdf/
+# The user manual and its screenshots are for the owner only (decision 075).
+docs/manual/
 _upload-to-claude-project/
 docs/designs/**/*.png
 
