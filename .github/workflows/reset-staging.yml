@@ -1,0 +1,72 @@
+# Reset staging to a clean showcase (decision 076). By hand only: Actions → Reset
+# staging to a showcase → Run workflow, and type RESET.
+#
+# Deletes every lab and all their data on staging, keeps the console's super-admins
+# exactly as they are, then creates the one fictional demo lab. It can't be undone.
+# Stored files (PDFs, logos) are emptied in the storage bucket separately.
+name: Reset staging to a showcase
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type RESET to delete all staging data (the console's accounts are kept)"
+        required: true
+      slug:
+        description: "The demo lab's address"
+        required: true
+        default: starklabs
+      name:
+        description: "The demo lab's name"
+        required: true
+        default: Stark Labs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-lab # never alongside the demo-lab workflow
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    name: Reset and create the demo lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      MIGRATION_DATABASE_URL: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      # Inputs travel as environment variables, never pasted into the shell line.
+      CONFIRM: ${{ inputs.confirm }}
+      LAB_SLUG: ${{ inputs.slug }}
+      LAB_NAME: ${{ inputs.name }}
+    steps:
+      - name: Stop unless RESET was typed
+        working-directory: .
+        run: |
+          if [ "$CONFIRM" != "RESET" ]; then echo "Nothing done: type RESET to confirm."; exit 1; fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv (with download cache)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-python: true
+
+      - name: Install runtime dependencies only
+        run: uv sync --locked --no-dev
+
+      - name: Delete everything except the console's accounts
+        run: uv run python -m app.scripts.staging_reset --confirm "$CONFIRM"
+
+      - name: Create the demo lab
+        run: uv run python -m app.scripts.demo_seed --staging --lab "$LAB_SLUG" --create "$LAB_NAME"
