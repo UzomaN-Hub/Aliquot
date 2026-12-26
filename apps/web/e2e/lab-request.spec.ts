@@ -1,5 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 
+import { freshBirthDate, MANUAL, snap } from "./support/manual";
 import { totp } from "./support/totp";
 
 /**
@@ -39,7 +40,11 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   browser,
 }, testInfo) => {
   await priceFbs(browser, testInfo.project.name);
-  const run = `${testInfo.project.name.slice(0, 2)}${Date.now().toString(36).slice(-5)}`;
+  // A suffix keeps test patients apart; the manual's walkthrough uses a plain name
+  // and a fresh birth date instead (decision 075).
+  const run = MANUAL
+    ? ""
+    : `${testInfo.project.name.slice(0, 2)}${Date.now().toString(36).slice(-5)}`;
   const digits = String(Date.now()).slice(-7);
 
   // ── Front desk: register the patient ────────────────────────────────────
@@ -52,8 +57,9 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.getByLabel("Surname").fill("Okonkwo");
   await page.getByLabel("Other names").fill(`Emeka${run}`);
   await page.getByLabel("Sex").selectOption("M");
-  await page.getByLabel("Date of birth").fill("1975-08-21");
+  await page.getByLabel("Date of birth").fill(MANUAL ? freshBirthDate() : "1975-08-21");
   await page.getByLabel(/^Phone/).fill(`0807 ${digits.slice(0, 3)} ${digits.slice(3)}`);
+  await snap(page, "front-desk-1-register-patient");
   await page.getByRole("button", { name: "Register patient" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`OKONKWO, Emeka${run}`);
 
@@ -61,26 +67,33 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.getByRole("link", { name: "New request" }).click();
   await page.getByRole("button", { name: "Add a doctor" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name").fill(`Dr Adaobi ${run}`);
+  // The manual's walkthrough uses a natural full name (decision 075); tests a suffix.
+  const surnames = ["Eze", "Okafor", "Nwosu", "Bello", "Adeyemi", "Okeke", "Danjuma"];
+  const doctor = MANUAL
+    ? `Dr Adaobi ${surnames[Math.floor(Date.now() / 60_000) % surnames.length]}`
+    : `Dr Adaobi ${run}`;
+  await dialog.getByLabel("Name").fill(doctor);
   await dialog.getByLabel("Hospital or clinic").fill("Lagoon Clinic");
   await dialog.getByRole("button", { name: "Add doctor" }).click();
-  await expect(page.getByText(`Dr Adaobi ${run}`)).toBeVisible();
+  await expect(page.getByText(`${doctor} · Lagoon Clinic`).first()).toBeVisible();
 
   await page.getByLabel(/Fasting blood sugar/).check();
   await expect(page.getByText("1 test · ₦1,500")).toBeVisible();
   await page.getByLabel(/STAT/).check();
   await page.getByLabel(/Clinical details/).fill("Polyuria and thirst for 2 weeks");
+  await snap(page, "front-desk-2-new-request");
   await page.getByRole("button", { name: "Create request" }).click();
 
   // ── The request: lab number, awaiting payment, then paid ────────────────
   const labNo = page.getByRole("heading", { level: 1 });
   await expect(labNo).toHaveText(/^\d{6}-\d{4}$/);
   await expect(page.getByText("STAT: urgent, first on the bench.")).toBeVisible();
-  await expect(page.getByText(`Dr Adaobi ${run} · Lagoon Clinic`)).toBeVisible();
+  await expect(page.getByText(`${doctor} · Lagoon Clinic`).first()).toBeVisible();
   await expect(page.getByText(/Awaiting payment: ₦1,500/)).toBeVisible();
   expect(page.url()).not.toContain("Emeka"); // only ids in the address
 
   await page.getByLabel("Paid by").selectOption("pos");
+  await snap(page, "front-desk-3-take-payment");
   await page.getByRole("button", { name: "Record payment of ₦1,500" }).click();
   await expect(page.getByText(/Paid ₦1,500 by POS/)).toBeVisible();
 
@@ -96,6 +109,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.evaluate(() => {
     window.print = () => {}; // the browser's print dialog can't be clicked in a test
   });
+  await snap(page, "front-desk-4-labels");
   await page.getByRole("button", { name: "Print labels" }).click();
   await expect(page.getByRole("button", { name: "Print labels" })).toBeEnabled();
   await page.getByRole("link", { name: "← Request" }).click();
@@ -128,6 +142,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await scientist.getByLabel("Barcode").press("Enter");
   const found = scientist.getByRole("region", { name: `Sample ${number}-CP1` });
   await expect(found).toContainText(`OKONKWO, Emeka${run}`);
+  await snap(scientist, "lab-scientist-1-receive-sample");
   await scientist.getByRole("button", { name: "Receive sample" }).click();
   await expect(scientist.getByText(new RegExp(`^Received ${number}-CP1, due`))).toBeVisible();
   await expect(scientist.getByLabel("Barcode")).toBeFocused();
@@ -138,6 +153,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(arrived).toBeVisible({ timeout: 10_000 });
   await expect(arrived).toContainText(`OKONKWO, Emeka${run}`);
   await expect(arrived).toContainText("STAT");
+  await snap(watcher, "lab-scientist-2-worklist");
 
   // ── Results (Stage 7, decision 037): a critical glucose, flagged and saved ──
   await arrived.getByRole("link", { name: `Enter results for ${number}-CP1` }).click();
@@ -146,6 +162,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   const glucoseRow = watcher.getByRole("row").filter({ has: glucose });
   await expect(glucoseRow).toContainText("CL"); // letters, not colour alone
   await expect(watcher.getByText(/Critical\. Phone the requesting doctor now/)).toBeVisible();
+  await snap(watcher, "lab-scientist-3-enter-results");
   await watcher.getByRole("button", { name: "Save results" }).click();
   await expect(watcher.getByText(/All results are in/)).toBeVisible();
   await expect(glucose).toHaveValue("1.9"); // what the server stored
@@ -165,14 +182,17 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   // Home shows the Chief Scientist's section and what waits to be verified (decision 054).
   const chemHome = chief.getByRole("region", { name: "Chemical Pathology" });
   await expect(chemHome.getByText("To verify")).toBeVisible();
+  await snap(chief, "chief-scientist-1-home");
   await chemHome.getByRole("link", { name: "Open verification" }).click();
   await chief.getByRole("link", { name: `Review ${number}-CP1` }).click();
   const reviewed = chief.getByRole("row").filter({ hasText: "Glucose (fasting)" });
   await expect(reviewed).toContainText("1.9");
   await expect(reviewed).toContainText("CL");
   await expect(chief.getByText(/Entered by /)).toBeVisible();
+  await snap(chief, "chief-scientist-2-review");
   await chief.getByRole("button", { name: "Verify and release" }).click();
   await expect(chief.getByText(/Verified and released\. Verified by E2E Chief/)).toBeVisible();
+  await snap(chief, "chief-scientist-3-released");
   // The PDF is made by the worker after release (decision 041); this run has no worker,
   // so the report shows as on its way.
   await expect(chief.getByRole("heading", { name: "Report" })).toBeVisible();
@@ -184,6 +204,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await chief.getByRole("link", { name: "Amend results" }).click();
   await chief.getByLabel("Glucose (fasting) result").fill("2.1");
   await chief.getByLabel("Reason for the amendment").fill("Re-run on a fresh aliquot.");
+  await snap(chief, "chief-scientist-4-amend");
   await chief.getByRole("button", { name: "Save amendment" }).click();
   await expect(chief.getByText(/^Amended\. The old values are kept/)).toBeVisible();
   await chief.getByRole("link", { name: "← Review" }).click();
@@ -204,6 +225,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
     .getByRole("listitem", { name: `Glucose (fasting) for OKONKWO, Emeka${run}` });
   await expect(alertRow).toContainText("2.1"); // the amended value: still critical
   await expect(alertRow).toContainText("With the Chief Scientists");
+  await snap(chief, "chief-scientist-5-critical-alert");
   await alertRow.getByRole("button", { name: "Acknowledge" }).click();
   await chief.getByRole("button", { name: "Phoned the requesting doctor" }).click();
   await chief.getByRole("dialog").getByRole("button", { name: "Acknowledge" }).click();
@@ -236,6 +258,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
     "href",
     /^https:\/\/wa\.me\/\d+\?text=Hello/,
   );
+  await snap(page, "front-desk-5-result-link");
   await page.keyboard.press("Escape");
 
   // ── Front Desk's Home lists it (PAGES 9, decision 053) ───────────────────
@@ -245,12 +268,15 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
     .getByRole("listitem", { name: new RegExp(`OKONKWO, Emeka${run}`) });
   await expect(ready.getByRole("link", { name: "Print report" })).toBeVisible();
   await expect(ready.getByText(/Link made/)).toBeVisible(); // the link just made
+  await snap(page, "front-desk-6-home");
   await ready.getByRole("link", { name: `OKONKWO, Emeka${run}` }).click(); // back to the request
 
   const patient = await page.context().browser()!.newPage(); // the patient's own phone
+  await patient.setViewportSize({ width: 390, height: 844 }); // a phone
   await patient.goto(linkText!.trim());
   await expect(patient.getByRole("heading", { name: "Your results." })).toBeVisible();
   await expect(patient.getByText("OKONKWO")).toHaveCount(0); // nothing before the digits
+  await snap(patient, "patient-1-open-link");
   const digitsField = patient.getByLabel("Last 4 digits of your phone number");
   await digitsField.fill("0000");
   await patient.getByRole("button", { name: "See my results" }).click();
@@ -259,6 +285,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await patient.getByRole("button", { name: "See my results" }).click();
   await expect(patient.getByText(`OKONKWO, Emeka${run}`, { exact: false })).toBeVisible();
   await expect(patient.getByText("Glucose (fasting)")).toBeVisible();
+  await snap(patient, "patient-2-results");
   await expect(
     patient.getByText("The PDF is still being prepared.", { exact: false }),
   ).toBeVisible();
