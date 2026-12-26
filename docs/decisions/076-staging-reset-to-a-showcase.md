@@ -23,3 +23,8 @@ Staging collected months of test subjects: e2e labs, performance labs, Tavnit ru
 ## Consequences
 - Irreversible by design; the typed confirmation is the guard.
 - Proven on a throwaway local database: the wrong confirmation does nothing; RESET leaves 0 labs and the admin intact.
+
+## Correction (26 Dec 2026): empty the tables, don't migrate down
+The first run on staging failed at the downgrade 0023 → 0022: it re-adds a check (`parameters_formula_check`) that existing rows break. CI proves the down path only on an empty database. Alembic ran the whole downgrade in one transaction, so staging rolled back untouched (confirmed: the next deploy found nothing to migrate and its smoke test passed).
+
+The reset now **empties every table** except `platform_admins`, `platform_recovery_codes` and `alembic_version`, with one `TRUNCATE … RESTART IDENTITY CASCADE` in one transaction. It checks the admin count is unchanged before committing. The structure, functions, policies and grants are untouched. Proven on a throwaway database with real data (test labs, console admins, 2,000 samples): 53 tables emptied, every admin kept, 0 labs left; the demo seed then created Stark Labs.
