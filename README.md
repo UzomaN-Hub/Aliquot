@@ -54,11 +54,11 @@ A lab joins the platform and gets its own space at `/l/<lab>`, with its own bran
 | Every screen's queries on **1,000,000 samples / 5.58M results** (20 labs) | All 28 screens under 50 ms with indexes; two slow queries found and fixed (69 ms → 1 ms) |
 | **200 staff working for 30 minutes** (k6) | p95 **132 ms**, 0.001% failed |
 | **10,000 sign-ins in 60 seconds** | No hangs or crashes, 9,064 clean refusals, colleagues unaffected, one session per sign-in |
-| Layout shift on public and staff pages | 0 |
+| Page speed under Lighthouse's slow-4G throttling | Landing paints in 1.2 s, the lab's page in 0.8 s; layout shift ≤ 0.008; per-page JS budgets enforced on every PR ([decision 074](docs/decisions/074-performance-budgets-measured-in-playwright.md)) |
 
 Full results: [`docs/performance.md`](docs/performance.md).
 
-**Tests:** 373 backend test functions (pytest, against real Postgres with RLS), 252 web unit tests (Vitest), and 18 Playwright suites in Chromium, Firefox and WebKit, including a check that side-by-side form fields line up on every form.
+**Tests:** 370+ backend tests (pytest, against real Postgres with RLS), 250+ web unit tests (Vitest), and 19 Playwright suites in Chromium, Firefox and WebKit. They include a check that side-by-side form fields line up on every form, and performance budgets enforced on every pull request.
 
 ## Architecture
 
@@ -109,7 +109,8 @@ Every decision with a trade-off is written down, with its context, the alternati
 
 | | |
 |---|---|
-| [`docs/decisions/`](docs/decisions/) | 74 decision records (e.g. [tenancy and database roles](docs/decisions/012-database-roles-and-tenant-setting.md), [outbox and worker](docs/decisions/040-outbox-and-worker.md), [idle sign-out](docs/decisions/070-five-idle-minutes-and-check-on-return.md)) |
+| [`docs/case-study.md`](docs/case-study.md) | The problem, the constraints, and seven hard problems with the evidence behind each fix |
+| [`docs/decisions/`](docs/decisions/) | 76 decision records (e.g. [tenancy and database roles](docs/decisions/012-database-roles-and-tenant-setting.md), [outbox and worker](docs/decisions/040-outbox-and-worker.md), [idle sign-out](docs/decisions/070-five-idle-minutes-and-check-on-return.md)) |
 | [`docs/learning/`](docs/learning/) | Plain-language notes on each technique, pointing to where it is used |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`SCHEMA.md`](docs/SCHEMA.md) | Modules, tenancy, jobs; tables and indexes |
 | [`docs/FLOWS.md`](docs/FLOWS.md) · [`ROLES.md`](docs/ROLES.md) | Every flow step by step; the permission matrix |
