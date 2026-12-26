@@ -38,3 +38,6 @@ The first measurement showed:
   3. A shorter request chain for staff screens.
   Each improvement lowers its ceiling.
 - **Not covered yet:** INP (it needs a scripted interaction per page), and the patient result page (it needs a released report).
+
+## Clarification (26 Dec 2026): first-load JavaScript
+The first version totalled every script downloaded until the network went quiet. The landing's animation code (58 KB), which is fetched on demand straight after first paint (decision 017), was counted on some runs and not on others: 168 KB one day, 227 KB the next, with no code change. The budget now counts **scripts requested before the page's load event**: first-load JavaScript, as the budget always meant. Code fetched on demand afterwards is excluded, and the numbers are stable.

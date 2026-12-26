@@ -6,7 +6,8 @@ import { expect, test, type Page } from "@playwright/test";
  * the browser's cache off so each page pays its full first-load cost.
  *
  * Per page (decision 074):
- * - JavaScript downloaded (compressed) under the page's ceiling. React DOM (70 KB)
+ * - First-load JavaScript (compressed; requested before the load event) under the
+ *   page's ceiling. React DOM (70 KB)
  *   and the Next.js runtime (45 KB) alone are ~155 KB with their shared pieces, so
  *   each ceiling is today's size plus ~10%: a ratchet that fails if a page grows and
  *   is only ever lowered;
@@ -46,17 +47,24 @@ async function measure(page: Page, name: string, path: string, budget: Budget): 
   });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
 
-  const sizes: Promise<number>[] = [];
-  const onFinished = (request: import("@playwright/test").Request) => {
-    if (request.resourceType() === "script") {
-      sizes.push(request.sizes().then((s) => s.responseBodySize)); // compressed bytes
-    }
+  // First-load JavaScript: scripts the page asks for before its load event. Code
+  // fetched on demand afterwards (the landing's animation, decision 017) is left out;
+  // counting it made the number depend on timing (decision 074).
+  const firstLoad: import("@playwright/test").Request[] = [];
+  let loaded = false;
+  const onRequest = (request: import("@playwright/test").Request) => {
+    if (!loaded && request.resourceType() === "script") firstLoad.push(request);
   };
-  page.on("requestfinished", onFinished);
+  page.on("request", onRequest);
   await page.goto(path, { waitUntil: "load" });
+  loaded = true;
+  page.off("request", onRequest);
   await expect(page, `${name} stays on its own address`).toHaveURL(new RegExp(`${path}$`));
   await page.waitForLoadState("networkidle");
-  page.off("requestfinished", onFinished);
+  const sizes = firstLoad.map(async (request) => {
+    await request.response();
+    return (await request.sizes()).responseBodySize; // compressed bytes
+  });
 
   const { lcpMs, cls } = await page.evaluate(
     () =>
