@@ -39,6 +39,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   page,
   browser,
 }, testInfo) => {
+  if (MANUAL) test.setTimeout(300_000); // screenshots, and a worklist that may poll
   await priceFbs(browser, testInfo.project.name);
   // A suffix keeps test patients apart; the manual's walkthrough uses a plain name
   // and a fresh birth date instead (decision 075).
@@ -46,6 +47,10 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
     ? ""
     : `${testInfo.project.name.slice(0, 2)}${Date.now().toString(36).slice(-5)}`;
   const digits = String(Date.now()).slice(-7);
+  // The manual runs on a database that keeps earlier runs: a first name from a short
+  // list, by the minute, keeps each run's fictional patient apart (decision 075).
+  const firstNames = ["Emeka", "Chidi", "Tunde", "Obinna", "Kelechi", "Nnamdi", "Segun"];
+  const first = MANUAL ? firstNames[Math.floor(Date.now() / 60_000) % firstNames.length] : "Emeka";
 
   // ── Front desk: register the patient ────────────────────────────────────
   await page.goto("/l/tavnit/sign-in");
@@ -55,13 +60,13 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.getByRole("link", { name: "Patients", exact: true }).click();
   await page.getByRole("link", { name: "Register a patient" }).click();
   await page.getByLabel("Surname").fill("Okonkwo");
-  await page.getByLabel("Other names").fill(`Emeka${run}`);
+  await page.getByLabel("Other names").fill(`${first}${run}`);
   await page.getByLabel("Sex").selectOption("M");
   await page.getByLabel("Date of birth").fill(MANUAL ? freshBirthDate() : "1975-08-21");
   await page.getByLabel(/^Phone/).fill(`0807 ${digits.slice(0, 3)} ${digits.slice(3)}`);
   await snap(page, "front-desk-1-register-patient");
   await page.getByRole("button", { name: "Register patient" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`OKONKWO, Emeka${run}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`OKONKWO, ${first}${run}`);
 
   // ── New request: a doctor, FBS, STAT ────────────────────────────────────
   await page.getByRole("link", { name: "New request" }).click();
@@ -90,7 +95,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(page.getByText("STAT: urgent, first on the bench.")).toBeVisible();
   await expect(page.getByText(`${doctor} · Lagoon Clinic`).first()).toBeVisible();
   await expect(page.getByText(/Awaiting payment: ₦1,500/)).toBeVisible();
-  expect(page.url()).not.toContain("Emeka"); // only ids in the address
+  expect(page.url()).not.toContain(first); // only ids in the address
 
   await page.getByLabel("Paid by").selectOption("pos");
   await snap(page, "front-desk-3-take-payment");
@@ -103,7 +108,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.getByRole("link", { name: "Print labels" }).click();
   await expect(page.getByRole("heading", { name: "1 label" })).toBeVisible();
   const label = page.getByRole("figure", { name: `Label ${number}-CP1` });
-  await expect(label).toContainText(`OKONKWO, Emeka${run}`);
+  await expect(label).toContainText(`OKONKWO, ${first}${run}`);
   await expect(label).toContainText("STAT");
   await expect(label).toContainText("FBS");
   await page.evaluate(() => {
@@ -143,7 +148,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await scientist.getByLabel("Barcode").fill(`${number}-CP1`);
   await scientist.getByLabel("Barcode").press("Enter");
   const found = scientist.getByRole("region", { name: `Sample ${number}-CP1` });
-  await expect(found).toContainText(`OKONKWO, Emeka${run}`);
+  await expect(found).toContainText(`OKONKWO, ${first}${run}`);
   await snap(scientist, "lab-scientist-1-receive-sample");
   await scientist.getByRole("button", { name: "Receive sample" }).click();
   await expect(scientist.getByText(new RegExp(`^Received ${number}-CP1, due`))).toBeVisible();
@@ -153,7 +158,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   // ...and the sample appears on that worklist by itself: no reload (the Stage 6 gate).
   const arrived = watcher.getByRole("row", { name: `Sample ${number}-CP1` });
   await expect(arrived).toBeVisible({ timeout: MANUAL ? 45_000 : 10_000 });
-  await expect(arrived).toContainText(`OKONKWO, Emeka${run}`);
+  await expect(arrived).toContainText(`OKONKWO, ${first}${run}`);
   await expect(arrived).toContainText("STAT");
   await snap(watcher, "lab-scientist-2-worklist");
 
@@ -224,7 +229,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   // under "Closed in the last 7 days".
   const alertRow = chief
     .getByRole("region", { name: /^Waiting/ })
-    .getByRole("listitem", { name: `Glucose (fasting) for OKONKWO, Emeka${run}` });
+    .getByRole("listitem", { name: `Glucose (fasting) for OKONKWO, ${first}${run}` });
   await expect(alertRow).toContainText("2.1"); // the amended value: still critical
   await expect(alertRow).toContainText("With the Chief Scientists");
   await snap(chief, "chief-scientist-5-critical-alert");
@@ -234,7 +239,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(chief.getByText(/Acknowledged: Glucose \(fasting\)/)).toBeVisible();
   const closed = chief.getByRole("region", { name: "Closed in the last 7 days" });
   await expect(
-    closed.getByRole("listitem", { name: `Glucose (fasting) for OKONKWO, Emeka${run}` }),
+    closed.getByRole("listitem", { name: `Glucose (fasting) for OKONKWO, ${first}${run}` }),
   ).toHaveCount(2); // the withdrawn 1.9 and the acknowledged 2.1
   await chief.goBack();
 
@@ -267,15 +272,18 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }).click();
   const ready = page
     .getByRole("region", { name: /^Results ready to give out/ })
-    .getByRole("listitem", { name: new RegExp(`OKONKWO, Emeka${run}`) });
+    .getByRole("listitem", { name: new RegExp(`OKONKWO, ${first}${run}`) });
   await expect(ready.getByRole("link", { name: "Print report" })).toBeVisible();
   await expect(ready.getByText(/Link made/)).toBeVisible(); // the link just made
   await snap(page, "front-desk-6-home");
-  await ready.getByRole("link", { name: `OKONKWO, Emeka${run}` }).click(); // back to the request
+  await ready.getByRole("link", { name: `OKONKWO, ${first}${run}` }).click(); // back to the request
 
   const patient = await page.context().browser()!.newPage(); // the patient's own phone
   await patient.setViewportSize({ width: 390, height: 844 }); // a phone
-  await patient.goto(linkText!.trim());
+  // The link's path and #token, opened on the address this run uses (the API builds
+  // links from its own PUBLIC_WEB_URL, which can differ on a laptop).
+  const made = new URL(linkText!.trim());
+  await patient.goto(new URL(made.pathname + made.search + made.hash, page.url()).href);
   await expect(patient.getByRole("heading", { name: "Your results." })).toBeVisible();
   await expect(patient.getByText("OKONKWO")).toHaveCount(0); // nothing before the digits
   await snap(patient, "patient-1-open-link");
@@ -285,7 +293,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await expect(patient.getByText(/Those digits don't match\. 4 tries left/)).toBeVisible();
   await digitsField.fill(digits.slice(-4));
   await patient.getByRole("button", { name: "See my results" }).click();
-  await expect(patient.getByText(`OKONKWO, Emeka${run}`, { exact: false })).toBeVisible();
+  await expect(patient.getByText(`OKONKWO, ${first}${run}`, { exact: false })).toBeVisible();
   await expect(patient.getByText("Glucose (fasting)")).toBeVisible();
   await snap(patient, "patient-2-results");
   await expect(
@@ -294,7 +302,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await patient.close();
 
   // ── The patient's history shows it, paid ────────────────────────────────
-  await page.getByRole("link", { name: `← OKONKWO, Emeka${run}` }).click();
+  await page.getByRole("link", { name: `← OKONKWO, ${first}${run}` }).click();
   const row = page.getByRole("row").filter({ hasText: number });
   await expect(row).toContainText("Paid");
   await expect(row).toContainText("FBS");
