@@ -127,7 +127,9 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
   await watcher.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await watcher.getByRole("button", { name: "Sign in" }).click();
   await watcher.getByRole("link", { name: "Worklist", exact: true }).click();
-  await expect(watcher.getByText(/Live: new samples appear/)).toBeVisible();
+  // The manual is captured on a laptop, where the live stream may not connect through
+  // the dev proxy; the list then refreshes itself every 30 s. Tests require live.
+  if (!MANUAL) await expect(watcher.getByText(/Live: new samples appear/)).toBeVisible();
   await expect(watcher.getByRole("row", { name: `Sample ${number}-CP1` })).toHaveCount(0);
 
   const bench = await browser.newContext();
@@ -150,7 +152,7 @@ test("Front desk requests FBS as STAT, gets a lab number and takes payment", asy
 
   // ...and the sample appears on that worklist by itself: no reload (the Stage 6 gate).
   const arrived = watcher.getByRole("row", { name: `Sample ${number}-CP1` });
-  await expect(arrived).toBeVisible({ timeout: 10_000 });
+  await expect(arrived).toBeVisible({ timeout: MANUAL ? 45_000 : 10_000 });
   await expect(arrived).toContainText(`OKONKWO, Emeka${run}`);
   await expect(arrived).toContainText("STAT");
   await snap(watcher, "lab-scientist-2-worklist");

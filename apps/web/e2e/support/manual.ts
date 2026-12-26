@@ -3,10 +3,12 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 /**
- * Screenshots for the user manual (docs/manual, decision 075). The browser tests walk
- * the real flows; with MANUAL=1 they also save a screenshot at each key step, so the
- * manual always shows the app as it is. In normal runs `snap` does nothing.
+ * Screenshots for the user manual (decision 075). The browser tests walk the real
+ * flows; with MANUAL=1 they also save a screenshot at each key step, so the manual
+ * always shows the app as it is. In normal runs `snap` does nothing.
  *
+ * The manual is for the owner only: docs/manual is gitignored, and it is captured on
+ * the owner's own computer, never in CI (an artifact on a public repo can be read):
  *   $env:MANUAL="1"; pnpm e2e --project=chromium lab-request manual
  */
 export const MANUAL = process.env.MANUAL === "1";

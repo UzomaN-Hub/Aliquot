@@ -6,7 +6,7 @@ import { totp } from "./support/totp";
 /**
  * The Manager's and the platform console's screens for the user manual (decision 075).
  * The front desk, bench, Chief Scientist and patient screens come from the walkthrough
- * in lab-request.spec.ts. Runs only with MANUAL=1:
+ * in lab-request.spec.ts. Runs only with MANUAL=1, on the owner's own computer:
  *
  *   $env:MANUAL="1"; pnpm e2e --project=chromium lab-request manual
  */
