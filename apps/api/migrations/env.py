@@ -16,7 +16,9 @@ from app.core.db import Base
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep the app's own loggers working when migrations run in-process (tests,
+    # dev_db): by default fileConfig switches every existing logger off (decision 073).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
