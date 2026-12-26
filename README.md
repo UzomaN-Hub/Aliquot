@@ -24,6 +24,21 @@ A lab joins the platform and gets its own space at `/l/<lab>`, with its own bran
 - **Haematology:** full blood count with differential, blood film comments, ESR, blood group and genotype.
 - **Medical Microbiology:** results staged over days (microscopy, Gram stain, culture, organism identification, antibiotic sensitivities), preliminary and final reports.
 
+## Screens
+
+All names, numbers and results are fictional.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/result-entry.png" alt="A Lab Scientist enters a fasting glucose of 1.9; the flag CL and a critical warning appear as they type"><br><sub><b>Result entry.</b> Flags appear with their letters as the scientist types; a critical value says to phone the doctor.</sub></td>
+    <td width="50%"><img src="docs/screenshots/verified-and-released.png" alt="The Chief Scientist's review after verifying and releasing, showing who entered and who verified"><br><sub><b>Verify and release.</b> Only the section's Chief Scientist releases; who entered and who verified are recorded.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/manager-home.png" alt="The Manager's Home with today's figures and results ready to give out"><br><sub><b>Manager's Home.</b> Today's figures since the lab's midnight, and what's waiting.</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/patient-results-phone.png" alt="The patient's result page on a phone, showing an amended glucose with its flag and the reason" width="260"><br><sub><b>The patient's phone.</b> Results open from a secure, expiring link after the last digits of their phone.</sub></td>
+  </tr>
+</table>
+
 ## Engineering highlights
 
 **Clinical safety**
