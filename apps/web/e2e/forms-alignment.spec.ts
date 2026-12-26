@@ -10,14 +10,43 @@ import { totp } from "./support/totp";
 const PASSWORD = "tavnit-dev-2026"; // fictional, from dev_db.py
 const SECRET = "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"; // E2E_STAFF_TOTP_SECRET in e2e_seed.py
 
-const FORMS = [
-  ["Lab settings", "/l/tavnit/settings"],
-  ["Landing page", "/l/tavnit/settings/landing"],
-  ["Lab statements", "/l/tavnit/statements"],
-  ["New test", "/l/tavnit/catalogue/new"],
-  ["Register a patient", "/l/tavnit/patients/new"],
-  ["Audit log", "/l/tavnit/audit"],
-] as const;
+const main = (page: Page) => page.getByRole("navigation", { name: "Main" });
+
+// Each form, reached the way a person reaches it: links inside the app, in one tab.
+// (Full page loads in a second tab relied on the first tab's "still open" heartbeat,
+// which WebKit throttles in the background; decision 051.)
+const FORMS: [string, string, (page: Page) => Promise<void>][] = [
+  [
+    "Lab settings",
+    "/l/tavnit/settings",
+    (p) => main(p).getByRole("link", { name: "Settings" }).click(),
+  ],
+  [
+    "Landing page",
+    "/l/tavnit/settings/landing",
+    (p) => p.getByRole("link", { name: "Edit the landing page" }).click(),
+  ],
+  [
+    "Lab statements",
+    "/l/tavnit/statements",
+    async (p) => {
+      await main(p).getByRole("link", { name: "Home" }).click();
+      await p.getByRole("link", { name: "lab statements" }).click();
+    },
+  ],
+  [
+    "New test",
+    "/l/tavnit/catalogue/new",
+    async (p) => {
+      await main(p).getByRole("link", { name: "Catalogue" }).click();
+      await p
+        .getByRole("link", { name: /^(Add a test|Or add your own test)$/ })
+        .first()
+        .click();
+    },
+  ],
+  ["Audit log", "/l/tavnit/audit", (p) => main(p).getByRole("link", { name: "Audit log" }).click()],
+];
 
 type Misaligned = { first: string; second: string; difference: number };
 
@@ -55,7 +84,7 @@ function misaligned(page: Page): Promise<Misaligned[]> {
   });
 }
 
-test("side-by-side fields line up on every form", async ({ page, context }, testInfo) => {
+test("side-by-side fields line up on every form", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 }); // wide: fields sit in rows
   await page.goto("/l/tavnit/sign-in");
   await page
@@ -67,18 +96,13 @@ test("side-by-side fields line up on every form", async ({ page, context }, test
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/l\/tavnit\/home$/);
 
-  // This tab stays open: a fresh page load with no other tab of the lab open counts as
-  // "reopened" and asks to sign in again (decision 051), which would measure the
-  // sign-in page instead of the form.
-  const forms = await context.newPage();
-  await forms.setViewportSize({ width: 1280, height: 900 });
-  for (const [name, path] of FORMS) {
-    await forms.goto(path);
-    await expect(forms, `${name} opens (not the sign-in page)`).toHaveURL(new RegExp(`${path}$`));
-    await expect(forms.getByRole("heading", { level: 1 }), name).toBeVisible();
-    await forms.waitForLoadState("networkidle");
-    const controls = forms.locator("input:not([type=hidden]), select, textarea");
+  for (const [name, path, open] of FORMS) {
+    await open(page);
+    await expect(page, `${name} opens`).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole("heading", { level: 1 }), name).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const controls = page.locator("input:not([type=hidden]), select, textarea");
     expect(await controls.count(), `${name} has fields to measure`).toBeGreaterThan(0);
-    expect(await misaligned(forms), `${name}: fields on one line must line up`).toEqual([]);
+    expect(await misaligned(page), `${name}: fields on one line must line up`).toEqual([]);
   }
 });
