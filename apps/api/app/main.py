@@ -2,7 +2,7 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
-from app.core.observability import init_sentry
+from app.core.observability import init_sentry, install_log_scrubbing
 from app.core.security_headers import SecurityHeaders
 from app.modules.alerts.router import router as alerts_router
 from app.modules.audit.router import router as audit_router
@@ -29,6 +29,7 @@ from app.modules.tenants.router import router as tenants_router
 def create_app() -> FastAPI:
     """Build the FastAPI app. Fails fast if a required setting is missing."""
     settings = get_settings()
+    install_log_scrubbing()  # no personal data in any log line (decision 073)
     init_sentry("api")  # off without SENTRY_DSN (decision 063)
     app = FastAPI(title=f"{settings.platform_name} API", version="0.1.0")
     install_error_handlers(app)

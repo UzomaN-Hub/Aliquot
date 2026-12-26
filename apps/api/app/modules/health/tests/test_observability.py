@@ -86,3 +86,16 @@ def test_with_a_dsn_the_privacy_settings_are_on(monkeypatch: pytest.MonkeyPatch)
     assert seen["max_request_body_size"] == "never"
     assert seen["server_name"] == "worker"
     assert seen["before_send"] is seen["before_send_transaction"]  # both scrubbed
+
+
+def test_database_rows_quoted_in_errors_are_masked() -> None:
+    """Postgres quotes the whole failing row in check and not-null errors (decision 073)."""
+    raw = (
+        'new row for relation "patients" violates check constraint "patients_dob"\n'
+        "DETAIL:  Failing row contains (0193, O'Brien, Ada, F, 1966-03-10, 2348031234987).\n"
+        "DETAIL:  Key (lab_id, phone)=(0193, 2348031234987) already exists."
+    )
+    masked = observability.mask(raw)
+    assert "O'Brien" not in masked and "2348031234987" not in masked
+    assert "Failing row contains (…)" in masked and "Key (lab_id, phone)=(…)" in masked
+    assert 'violates check constraint "patients_dob"' in masked  # still useful for support

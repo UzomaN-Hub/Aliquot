@@ -7,8 +7,12 @@ send nothing personal by default, and every event passes through `scrub` on its 
 - emails, phone-like numbers and the values in database error details are masked in
   error messages, in case a message ever quoted one.
 Without SENTRY_DSN (local, tests) nothing is set up at all.
+
+Logs get the same masking (decision 073): `install_log_scrubbing` cleans every log
+record as it's made, message and error text alike, wherever it is then written.
 """
 
+import logging
 import re
 from typing import TYPE_CHECKING, Any, cast
 
@@ -21,15 +25,47 @@ if TYPE_CHECKING:
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _DIGITS = re.compile(r"\+?\d[\d\s-]{6,}\d")  # phone-like runs of 8+ digits
 _DETAIL = re.compile(r"(Key \([^)]*\)=)\([^)]*\)")  # Postgres "Key (email)=(x@y.z)"
+# Postgres check and not-null failures quote the whole row: names, dates, phones.
+_FAILING_ROW = re.compile(r"(Failing row contains )\(.*\)")
 _KEEP_HEADERS = {"user-agent"}
 
 Event = dict[str, Any]
 
 
 def mask(text: str) -> str:
+    text = _FAILING_ROW.sub(r"\1(…)", text)
     text = _DETAIL.sub(r"\1(…)", text)
     text = _EMAIL.sub("[email]", text)
     return _DIGITS.sub("[number]", text)
+
+
+_scrubbing_installed = False
+
+
+def install_log_scrubbing() -> None:
+    """Mask personal data in every log record, from any logger, as it is created
+    (decision 073). Database errors quote values ("Key (phone)=(…)", "Failing row
+    contains (…)"), and an unexpected error's full text is logged for support, so it is
+    masked here, before any handler or log service sees it. Safe to call twice."""
+    global _scrubbing_installed
+    if _scrubbing_installed:
+        return
+    _scrubbing_installed = True
+    original = logging.getLogRecordFactory()
+
+    def scrubbed(*args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = original(*args, **kwargs)
+        try:
+            record.msg = mask(record.getMessage())
+            record.args = None
+            if record.exc_info and record.exc_info[0] is not None:
+                # Handlers print exc_text when it's set, instead of the raw error.
+                record.exc_text = mask(logging.Formatter().formatException(record.exc_info))
+        except Exception:  # noqa: BLE001  # scrubbing must never break logging itself
+            record.msg, record.args = "[log message withheld]", None
+        return record
+
+    logging.setLogRecordFactory(scrubbed)
 
 
 def scrub(event: Event, _hint: Any = None) -> Event:
