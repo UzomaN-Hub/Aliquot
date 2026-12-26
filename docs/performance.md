@@ -71,5 +71,18 @@ The numbers behind TESTING.md §9. Each section says where its numbers came from
 
 **Scaling plan:** one API process served about 7.5 sign-ins a second on a shared 4-core runner (452 in 60 s, while also serving colleagues). 10,000 sign-ins in a minute (about 167 a second) would need roughly 20–25 such processes. A real lab never needs that; the rate limits and load shedding are the defence when an attacker tries.
 
+## Page speed and size (decision 074)
+**Run:** 26 Dec 2026, CI runner (Chromium), under Lighthouse's throttling: 150 ms latency, 1.6 Mbit/s down, 750 kbit/s up, CPU 4× slower, cache off.
+
+| Page | JS (compressed) | LCP | CLS |
+|---|---|---|---|
+| Landing | 168 KB | 1.24 s | 0.008 |
+| Lab's public page | 223 KB | 0.77 s | 0 |
+| Sign-in | 219 KB | 2.41 s (first paint) | 0 |
+| Home (bench) | 257 KB | 2.86 s | 0 |
+| Worklist | 257 KB | 2.82 s | 0 |
+
+About 155 KB of every page is the framework itself (React DOM 70 KB, Next.js runtime 45 KB, shared pieces). Budgets are these numbers plus ~10%, enforced on every web pull request.
+
 ## Still to record
 Load, stress, spike, login storm, soak and live updates (k6); worker throughput; Lighthouse; bundle sizes.
